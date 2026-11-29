@@ -67,6 +67,10 @@ return [
 
     'timezone' => env('APP_TIMEZONE', 'Europe/Istanbul'),
 
+    // Deneme kullanıcılarının parolası. env() sadece config dosyalarında okunur:
+    // config:cache/optimize sonrası kod içindeki env() çağrıları null döner.
+    'demo_password' => env('DEMO_PASSWORD'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
