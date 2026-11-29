@@ -23,4 +23,4 @@ Patron ekranındaki **Yapay Zekâ Asistanı** Google Gemini API'sini kullanır (
 
 ## 3. Kullanılmayanlar
 
-Kod veya içerik üretmek için başka bir yapay zekâ aracı (ChatGPT, Copilot vb.) kullanılmadı. Görsellerde yapay zekâ ile üretilmiş resim yoktur. Tasarımlar HTML ile hazırlandı; içlerindeki ekranlar uygulamanın gerçek ekran görüntüleridir (yalnızca saha uygulaması görseli temsili bir çizimdir). Tanıtım videosu canlı uygulamanın tarayıcıda otomatik kaydıdır.
+Kod veya içerik üretmek için başka bir yapay zekâ aracı (ChatGPT, Copilot vb.) kullanılmadı. Görsellerde yapay zekâ ile üretilmiş resim yoktur. Tasarımlar HTML ile hazırlandı; içlerindeki ekranlar uygulamanın gerçek ekran görüntüleridir (yalnızca saha uygulaması görseli temsili bir çizimdir). Tanıtım videosu uygulamanın (demo verisiyle) tarayıcıda otomatik ekran kaydıdır.
