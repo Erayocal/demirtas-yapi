@@ -12,7 +12,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(\App\Services\Assistant\LlmClient::class, \App\Services\Assistant\GeminiClient::class);
     }
 
     public function boot(): void

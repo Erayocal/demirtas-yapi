@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    // Yapay zekâ asistanı (Google Gemini). Anahtar yalnızca sunucu ortam değişkeninde tutulur.
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-flash-latest'),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 25),
+    ],
+
 ];

@@ -32,6 +32,25 @@ return [
 
     'connections' => [
 
+        // Yapay zekâ asistanının kullandığı AYRI bağlantı. Asistan sorguları bu bağlantıda
+        // "salt okunur" transaction içinde çalışır (App\\Services\\Assistant\\ReadOnlyScope).
+        // İsteğe bağlı: ASSISTANT_DB_USERNAME ile veritabanında yalnızca SELECT yetkili bir kullanıcı verilebilir.
+        'assistant' => [
+            'driver' => env('DB_CONNECTION', 'sqlite'),
+            'url' => env('DB_URL'),
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '3306'),
+            'database' => env('DB_CONNECTION', 'sqlite') === 'sqlite' ? env('DB_DATABASE', database_path('database.sqlite')) : env('DB_DATABASE', 'laravel'),
+            'username' => env('ASSISTANT_DB_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('ASSISTANT_DB_PASSWORD', env('DB_PASSWORD', '')),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+            'foreign_key_constraints' => true,
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -92,6 +93,13 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:import.run')->group(function () {
         Route::get('/aktarim-raporu', [ImportController::class, 'index'])->name('import.index');
         Route::get('/aktarim-raporu.xlsx', [ImportController::class, 'download'])->name('import.download');
+    });
+
+    // Yapay zekâ asistanı (yalnızca patron, dakikada en fazla 10 soru)
+    Route::middleware('can:assistant.use')->group(function () {
+        Route::get('/asistan', [AssistantController::class, 'index'])->name('assistant.index');
+        Route::post('/asistan', [AssistantController::class, 'ask'])->name('assistant.ask')->middleware('throttle:10,1');
+        Route::post('/asistan/temizle', [AssistantController::class, 'clear'])->name('assistant.clear');
     });
 
     Route::get('/islem-kaydi', [AuditController::class, 'index'])->name('audit.index')->middleware('can:audit.view');

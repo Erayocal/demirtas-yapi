@@ -16,6 +16,7 @@
         <nav class="p-3 space-y-0.5">
             @php $nav = [
                 ['dashboard', 'dashboard.view', 'Patron Paneli'],
+                ['assistant.index', 'assistant.use', 'Yapay Zekâ Asistanı'],
                 ['orders.approvals', 'orders.approve', 'Onay Bekleyenler'],
                 ['orders.index', 'orders.view', 'Siparişler'],
                 ['orders.create', 'orders.create', 'Yeni Sipariş'],
