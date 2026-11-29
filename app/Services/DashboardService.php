@@ -73,8 +73,10 @@ final class DashboardService
         }
 
         $overdue = 0;
+        // Kapsam yaşlandırma raporuyla AYNI olmalı (pasif/kapalı cari dahil): aksi halde panelde
+        // "vadesi geçen" kartı ile buradaki tutar farklı çıkar. Pasif carinin borcu da alacaktır.
         $tx = DB::table('account_transactions as t')->join('accounts as a', 'a.id', '=', 't.account_id')
-            ->where('a.type', 'customer')->where('a.is_active', true)
+            ->where('a.type', 'customer')->whereNull('a.deleted_at')
             ->select('t.id', 't.account_id', 't.due_date', 't.debit', 't.credit')->get()->groupBy('account_id');
         foreach ($tx as $items) {
             $debits = $items->where('debit', '>', 0)->map(fn ($t) => ['id' => $t->id, 'due_date' => substr($t->due_date, 0, 10), 'amount' => (int) $t->debit])->values()->all();
