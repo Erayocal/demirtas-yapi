@@ -14,7 +14,7 @@ use Illuminate\Console\Command;
  */
 class ImportLegacyData extends Command
 {
-    protected $signature = 'demirtas:import {file} {--eur-rate= : 31.12.2025 EUR döviz satış kuru} {--report=storage/app/aktarim_raporu.xlsx}';
+    protected $signature = 'demirtas:import {file} {--eur-rate= : 31.12.2025 EUR kuru (TCMB)} {--report=storage/app/aktarim_raporu.xlsx}';
     protected $description = 'Eski Excel kayıtlarını (cariler + ürünler) aktarır ve aktarım raporu üretir';
 
     public const ASSUMPTIONS = [
@@ -28,7 +28,7 @@ class ImportLegacyData extends Command
         '"KDV dahil" yazan fiyatlar KDV hariçe çevrildi; diğer fiyatlar KDV hariç kabul edildi (Açıklama sayfası).',
         'Negatif, "sayılacak" veya okunamayan stoklar 0 ile açıldı ve sayım listesine alındı. Stoklar Ekim 2025 sayımından sonra elle güncellendiği için tüm ürünlerde ilk ay sayım önerilir.',
         'Çakışan stok kodlarında kod, kategorisi kod önekiyle uyan üründe kaldı; diğerine yeni kod verildi. Yeni kodlar mevcut en büyük numaradan devam eder (boşluklar doldurulmaz; silinmiş bir kod yeniden kullanılmasın diye).',
-        'EUR bakiyeler TCMB 31.12.2025 döviz satış kuruyla TL\'ye çevrildi; döviz tutarı ayrıca saklanır.',
+        'EUR bakiyeler TCMB 31.12.2025 döviz satış kuruyla TL\'ye çevrildi (ayarla değiştirilebilir); döviz tutarı ayrıca saklanır.',
         'Ayrılan satışçı ("Hakan Bey") cariye atanmadı.',
     ];
 

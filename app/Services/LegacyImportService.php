@@ -77,7 +77,7 @@ final class LegacyImportService
                         $fx = $e['amount'];
                         $rate = $eurRate;
                         $tl = Money::divRound($fx * (int) round((float) $eurRate * 1_000_000), 1_000_000);
-                        $r->fix('EUR açılış ' . Money::format(abs($fx)) . " € × $eurRate (TCMB 31.12.2025 döviz satış) = " . Money::format(abs($tl)) . ' TL');
+                        $r->fix('EUR açılış ' . Money::format(abs($fx)) . " € × $eurRate (TCMB 31.12.2025 kuru) = " . Money::format(abs($tl)) . ' TL');
                     }
                     DB::table('account_transactions')->upsert([[
                         'account_id' => $accountIds[$r->record['code']], 'date' => self::OPENING_DATE, 'due_date' => self::OPENING_DATE,

@@ -24,6 +24,7 @@
                 ['reports.aging', 'reports.aging', 'Yaşlandırma'],
                 ['payments.create', 'payments.manage', 'Tahsilat Gir'],
                 ['cheques.index', 'payments.manage', 'Çek Portföyü'],
+                ['fx.rates', 'rates.view', 'Döviz & TCMB Kurları'],
                 ['products.index', 'products.view', 'Ürünler & Stok'],
                 ['stock.critical', 'stock.view', 'Kritik Stok'],
                 ['import.index', 'import.run', 'Aktarım Raporu'],

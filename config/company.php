@@ -11,5 +11,7 @@ return [
     'postal_code' => env('COMPANY_POSTAL', '58000'),
     'phone' => env('COMPANY_PHONE', '+903462230000'),
     'email' => env('COMPANY_EMAIL', 'muhasebe@demirtasyapi.test'),
+    // Dövizli işlemlerde kullanılan TCMB kuru: buying = döviz alış, selling = döviz satış
+    'fx_rate_type' => env('FX_RATE_TYPE', 'selling'),   // tedarikçi borcu: EUR'yu bankadan satış kuruyla alırız
     'einvoice_profile' => env('EINVOICE_PROFILE', 'TEMELFATURA'),
 ];

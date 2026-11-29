@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\FxController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OrderController;
@@ -72,6 +73,13 @@ Route::middleware('auth')->group(function () {
         Route::get('/faturalar/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
         Route::get('/faturalar/{invoice}/ubl.xml', [InvoiceController::class, 'ubl'])->name('invoices.ubl');
     });
+
+    // Dövizli tedarikçi (EUR) + TCMB kurları
+    Route::middleware('can:payments.manage')->group(function () {
+        Route::post('/cariler/{account}/doviz-fatura', [FxController::class, 'purchase'])->name('fx.purchase');
+        Route::post('/cariler/{account}/doviz-odeme', [FxController::class, 'payment'])->name('fx.payment');
+    });
+    Route::match(['get', 'post'], '/kurlar', [FxController::class, 'rates'])->name('fx.rates')->middleware('can:rates.view');
 
     // Tahsilat ve çekler
     Route::middleware('can:payments.manage')->group(function () {

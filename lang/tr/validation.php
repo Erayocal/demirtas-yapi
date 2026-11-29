@@ -11,6 +11,7 @@ return [
     'uuid' => ':attribute geçerli bir UUID olmalıdır.',
     'date' => ':attribute geçerli bir tarih olmalıdır.',
     'after_or_equal' => ':attribute, :date tarihinden önce olamaz.',
+    'before_or_equal' => ':attribute bugünden ileri bir tarih olamaz.',
     'different' => ':attribute ile :other farklı olmalıdır.',
     'exists' => 'Seçilen :attribute geçersiz.',
     'unique' => ':attribute zaten kullanılıyor.',
@@ -23,7 +24,7 @@ return [
         'lines.*.qty' => 'Miktar', 'lines.*.unit_price' => 'Birim fiyat', 'lines.*.discount_pct' => 'İskonto',
         'method' => 'Ödeme türü', 'amount' => 'Tutar', 'date' => 'Tarih', 'cheque_due_date' => 'Çek vadesi', 'cheque_number' => 'Çek no',
         'code' => 'Kod', 'name' => 'Ünvan', 'tax_id' => 'VKN/TCKN', 'email' => 'E-posta', 'password' => 'Parola',
-        'qty' => 'Miktar', 'from' => 'Kaynak depo', 'to' => 'Hedef depo', 'risk_limit' => 'Risk limiti', 'payment_term_days' => 'Vade',
+        'qty' => 'Miktar', 'document_no' => 'Fatura no', 'from' => 'Kaynak depo', 'to' => 'Hedef depo', 'risk_limit' => 'Risk limiti', 'payment_term_days' => 'Vade',
     ],
     'values' => ['method' => ['cheque' => 'çek']],
 ];

@@ -25,7 +25,7 @@ class AccountController extends Controller
         return view('accounts.index', ['accounts' => $q->paginate(50)->withQueryString()]);
     }
 
-    public function show(Request $request, Account $account, ReceivablesService $rec, RiskService $risk)
+    public function show(Request $request, Account $account, ReceivablesService $rec, RiskService $risk, \App\Services\FxService $fx)
     {
         $this->authorizeView($request, $account);
         $from = $request->input('from', now()->startOfYear()->subYear()->toDateString());
@@ -36,6 +36,7 @@ class AccountController extends Controller
             'from' => $from, 'to' => $to,
             'exposure' => $account->type === 'customer' ? $risk->exposure($account) : null,
             'orders' => $account->orders()->latest()->limit(10)->get(),
+            'valuation' => $account->currency !== 'TRY' ? $fx->valuation($account, now()->toDateString()) : null,
         ]);
     }
 
