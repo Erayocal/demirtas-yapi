@@ -26,6 +26,7 @@
                 ['cheques.index', 'payments.manage', 'Çek Portföyü'],
                 ['products.index', 'products.view', 'Ürünler & Stok'],
                 ['stock.critical', 'stock.view', 'Kritik Stok'],
+                ['import.index', 'import.run', 'Aktarım Raporu'],
                 ['audit.index', 'audit.view', 'İşlem Kaydı'],
             ]; @endphp
             @foreach ($nav as [$route, $ability, $label])

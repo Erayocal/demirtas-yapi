@@ -57,9 +57,10 @@ class WebAccessTest extends TestCase
         $acc = Account::where('type', 'customer')->first();
         $prod = Product::first();
         foreach (['/panel', '/cariler', "/cariler/{$acc->id}", '/raporlar/yaslandirma', '/urunler', "/urunler/{$prod->id}",
-                     '/stok/kritik', '/siparisler', '/siparisler/yeni', '/onaylar', '/faturalar', '/tahsilat/yeni', '/cekler', '/islem-kaydi'] as $url) {
+                     '/stok/kritik', '/siparisler', '/siparisler/yeni', '/onaylar', '/faturalar', '/tahsilat/yeni', '/cekler', '/islem-kaydi', '/aktarim-raporu', '/aktarim-raporu?durum=BİRLEŞTİRİLDİ'] as $url) {
             $this->get($url)->assertOk();
         }
+        $this->get('/aktarim-raporu.xlsx')->assertOk()->assertDownload('aktarim_raporu.xlsx');
         $this->get("/cariler/{$acc->id}/ekstre.pdf")->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 

@@ -61,6 +61,29 @@ final class ImportReportExporter
         (new Xlsx($book))->save($outPath);
     }
 
+    /**
+     * Veritabanındaki kayıtlı bir aktarım çalıştırmasından rapor üretir (canlı ortamda dosya sistemi kalıcı değildir).
+     */
+    public function exportRun(int $runId, string $outPath, array $assumptions = []): void
+    {
+        $run = \Illuminate\Support\Facades\DB::table('import_runs')->find($runId);
+        $rows = \Illuminate\Support\Facades\DB::table('import_row_results')->where('import_run_id', $runId)->orderBy('id')->get();
+        $toResult = function ($r) {
+            $res = new RowResult($r->sheet, $r->excel_row, $r->original_code, $r->name);
+            $res->corrections = $r->corrections ? explode("\n", $r->corrections) : [];
+            $res->warnings = $r->warnings ? explode("\n", $r->warnings) : [];
+            if ($r->status === RowResult::MERGED) $res->mergedInto = ltrim((string) $r->new_code, '→ ');
+            if ($r->status === RowResult::SKIPPED) $res->skipReason = $res->corrections[0] ?? 'aktarılamadı';
+            $res->record = ['code' => $r->new_code];
+            return $res;
+        };
+        $this->export(
+            $rows->where('sheet', 'Cariler')->map($toResult)->values()->all(),
+            $rows->where('sheet', 'Ürünler')->map($toResult)->values()->all(),
+            json_decode($run->summary, true), $outPath, $assumptions,
+        );
+    }
+
     private function sheet(Spreadsheet $book, string $title, array $rows): void
     {
         $ws = $book->createSheet()->setTitle($title);

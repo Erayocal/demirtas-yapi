@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
@@ -78,6 +79,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/tahsilat', [PaymentController::class, 'store'])->name('payments.store');
         Route::get('/cekler', [PaymentController::class, 'cheques'])->name('cheques.index');
         Route::post('/cekler/{payment}', [PaymentController::class, 'settle'])->name('cheques.settle');
+    });
+
+    Route::middleware('can:import.run')->group(function () {
+        Route::get('/aktarim-raporu', [ImportController::class, 'index'])->name('import.index');
+        Route::get('/aktarim-raporu.xlsx', [ImportController::class, 'download'])->name('import.download');
     });
 
     Route::get('/islem-kaydi', [AuditController::class, 'index'])->name('audit.index')->middleware('can:audit.view');
