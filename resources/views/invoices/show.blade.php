@@ -18,7 +18,7 @@
 <div class="card card-b max-w-md ml-auto text-sm space-y-1.5">
     <div class="flex justify-between"><span>Brüt toplam</span><span class="tabular-nums">{{ Fmt::tl($invoice->gross_total) }}</span></div>
     <div class="flex justify-between"><span>Satır iskontoları</span><span class="tabular-nums">−{{ Fmt::tl($invoice->line_discount_total) }}</span></div>
-    <div class="flex justify-between"><span>Genel iskonto</span><span class="tabular-nums">−{{ Fmt::tl($invoice->general_discount_total) }}</span></div>
+    @if($invoice->general_discount_total)<div class="flex justify-between"><span>Genel iskonto</span><span class="tabular-nums">−{{ Fmt::tl($invoice->general_discount_total) }}</span></div>@endif
     @foreach($invoice->vat_breakdown as $r => $v)<div class="flex justify-between text-stone-600"><span>KDV %{{ $r }} (matrah {{ Fmt::tl($v['base']) }})</span><span class="tabular-nums">{{ Fmt::tl($v['vat']) }}</span></div>@endforeach
     <div class="flex justify-between font-semibold text-base border-t pt-2"><span>Ödenecek tutar</span><span class="tabular-nums">{{ Fmt::tl($invoice->grand_total) }} ₺</span></div>
 </div>

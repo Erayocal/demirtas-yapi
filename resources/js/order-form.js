@@ -23,7 +23,7 @@ export function initOrderForm() {
         tr.innerHTML = `
             <td><input class="input" list="product-list" placeholder="Kod veya ad yazın" data-product required>
                 <input type="hidden" name="lines[${i}][product_id]"></td>
-            <td><select class="input" name="lines[${i}][unit]"></select></td>
+            <td><select class="input" style="min-width:7rem" name="lines[${i}][unit]"></select></td>
             <td><input class="input text-right w-24" name="lines[${i}][qty]" inputmode="decimal" required></td>
             <td><input class="input text-right w-28" name="lines[${i}][unit_price]" inputmode="decimal" ${data.canSetPrice ? '' : 'readonly'}></td>
             <td><input class="input text-right w-16" name="lines[${i}][discount_pct]" inputmode="decimal" value="0"></td>
@@ -77,7 +77,7 @@ export function initOrderForm() {
         const vat = Object.values(byRate).reduce((s, v) => s + v.vat, 0);
         document.getElementById('summary').innerHTML = `
             <div class="flex justify-between"><span>Satır net toplamı</span><span class="tabular-nums">${tl(sumNet)}</span></div>
-            <div class="flex justify-between"><span>Genel iskonto</span><span class="tabular-nums">−${tl(general)}</span></div>
+            ${general ? `<div class="flex justify-between"><span>Genel iskonto</span><span class="tabular-nums">−${tl(general)}</span></div>` : ''}
             ${Object.entries(byRate).map(([r, v]) => `<div class="flex justify-between text-stone-600"><span>KDV %${r} (matrah ${tl(v.base)})</span><span class="tabular-nums">${tl(v.vat)}</span></div>`).join('')}
             <div class="flex justify-between font-semibold text-base border-t pt-2"><span>Genel toplam</span><span class="tabular-nums">${tl(base + vat)} ₺</span></div>`;
     }
