@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\LegacyImportService;
 use App\Services\SalesService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,11 @@ class WebAccessTest extends TestCase
         $file = base_path('database/data/demirtas_eski_kayitlar.xlsx');
         if (!is_file($file)) $this->markTestSkipped('Kaynak Excel yok');
         app(LegacyImportService::class)->run($file, '1.000000');
+    }
+
+    private function wh(): int
+    {
+        return (int) Warehouse::where('code', 'MERKEZ')->value('id');
     }
 
     private function user(string $role): User
@@ -68,7 +74,7 @@ class WebAccessTest extends TestCase
         $this->get('/stok/kritik')->assertOk();
 
         $acc = Account::where('type', 'customer')->where('risk_unlimited', true)->where('sales_blocked', false)->where('is_active', true)->first();
-        $order = app(SalesService::class)->createOrder($acc, [['product_id' => Product::where('code', 'CMN-0001')->value('id'), 'qty' => 1]], $this->user('patron'), 1);
+        $order = app(SalesService::class)->createOrder($acc, [['product_id' => Product::where('code', 'CMN-0001')->value('id'), 'qty' => 1]], $this->user('patron'), $this->wh());
 
         $this->actingAs($this->user('satisci'));
         $this->get('/panel')->assertForbidden();
@@ -76,7 +82,7 @@ class WebAccessTest extends TestCase
         $this->get('/raporlar/yaslandirma')->assertForbidden();
         $this->post("/siparisler/{$order->id}/onay", ['karar' => 'onay'])->assertForbidden();
         $this->post("/siparisler/{$order->id}/fatura")->assertForbidden();
-        $this->post("/siparisler/{$order->id}/sevk", ['warehouse_id' => 1, 'qty' => []])->assertForbidden();
+        $this->post("/siparisler/{$order->id}/sevk", ['warehouse_id' => $this->wh(), 'qty' => []])->assertForbidden();
 
         $this->actingAs($this->user('muhasebe'));
         $this->get('/onaylar')->assertForbidden();
@@ -99,7 +105,7 @@ class WebAccessTest extends TestCase
         // Testlerde CSRF varsayılan olarak kapalıdır; burada gerçek davranışı doğrulamak için açıyoruz
         $this->withMiddleware()->actingAs($this->user('patron'));
         $this->app->instance('env', 'production');
-        $res = $this->call('POST', '/tahsilat', ['account_id' => 1, 'method' => 'cash', 'amount' => '10', 'date' => '2026-11-29']);
+        $res = $this->call('POST', '/tahsilat', ['account_id' => Account::value('id'), 'method' => 'cash', 'amount' => '10', 'date' => '2026-11-29']);
         $this->assertSame(419, $res->getStatusCode());
     }
 
@@ -118,21 +124,21 @@ class WebAccessTest extends TestCase
         $acc = Account::where('type', 'customer')->where('risk_unlimited', true)->where('sales_blocked', false)->where('is_active', true)->first();
         $prod = Product::where('code', 'CMN-0001')->first();
         $this->post('/siparisler', [
-            'account_id' => $acc->id, 'warehouse_id' => 1, 'client_uuid' => '11111111-2222-4333-8444-555555555555',
+            'account_id' => $acc->id, 'warehouse_id' => $this->wh(), 'client_uuid' => '11111111-2222-4333-8444-555555555555',
             'lines' => [['product_id' => $prod->id, 'unit' => 'TORBA', 'qty' => '10', 'discount_pct' => '5']],
             'general_discount_type' => 'pct', 'general_discount_value' => '2',
         ])->assertRedirect();
         $order = Order::firstOrFail();
         $this->assertSame('approved', $order->status);
 
-        $before = $prod->stock(1);
-        $this->post("/siparisler/{$order->id}/sevk", ['warehouse_id' => 1, 'qty' => [$order->lines[0]->id => '4']])->assertSessionHas('ok');
-        $this->assertSame($before - 4000, $prod->stock(1));
+        $before = $prod->stock($this->wh());
+        $this->post("/siparisler/{$order->id}/sevk", ['warehouse_id' => $this->wh(), 'qty' => [$order->lines[0]->id => '4']])->assertSessionHas('ok');
+        $this->assertSame($before - 4000, $prod->stock($this->wh()));
         $this->post("/siparisler/{$order->id}/fatura", ['tumunu_sevk_et' => 1])->assertRedirect();
         $this->assertSame(2, DB::table('dispatches')->count());
         $this->assertSame(1, DB::table('invoices')->count());
-        $this->assertSame($before - 10000, $prod->stock(1));
-        $this->get('/faturalar/1')->assertOk()->assertSee('DMR2026');
+        $this->assertSame($before - 10000, $prod->stock($this->wh()));
+        $this->get('/faturalar/' . \App\Models\Invoice::value('id'))->assertOk()->assertSee('DMR2026');
     }
 
     public function test_is_kurali_hatasi_kullaniciya_mesaj_olarak_doner(): void
@@ -141,7 +147,7 @@ class WebAccessTest extends TestCase
         $blocked = Account::where('sales_blocked', true)->first();
         $prod = Product::where('code', 'CMN-0001')->first();
         $this->from('/siparisler/yeni')->post('/siparisler', [
-            'account_id' => $blocked->id, 'warehouse_id' => 1,
+            'account_id' => $blocked->id, 'warehouse_id' => $this->wh(),
             'lines' => [['product_id' => $prod->id, 'unit' => 'TORBA', 'qty' => '1']],
         ])->assertRedirect('/siparisler/yeni')->assertSessionHas('error');
     }
