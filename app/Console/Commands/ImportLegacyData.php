@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 
 /**
  * Kullanım:
- *   php artisan demirtas:import storage/import/demirtas_eski_kayitlar.xlsx
+ *   php artisan demirtas:import database/data/demirtas_eski_kayitlar.xlsx
  *   php artisan demirtas:import dosya.xlsx --eur-rate=36.7420   (TCMB'ye erişilemezse)
  * Tekrar çalıştırılabilir: ikinci çalıştırmada kayıtlar çoğalmaz.
  */

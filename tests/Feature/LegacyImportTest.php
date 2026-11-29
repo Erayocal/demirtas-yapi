@@ -16,7 +16,7 @@ class LegacyImportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->file = base_path('storage/import/demirtas_eski_kayitlar.xlsx');
+        $this->file = base_path('database/data/demirtas_eski_kayitlar.xlsx');
         if (!is_file($this->file)) $this->markTestSkipped('Kaynak Excel yok');
         $this->seed();
     }

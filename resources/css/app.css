@@ -2,8 +2,38 @@
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+@source '../views';
+@source '../js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --color-brand-50: #fff7ed;
+    --color-brand-100: #ffedd5;
+    --color-brand-600: #c2410c;
+    --color-brand-700: #9a3412;
+    --color-ink: #1c1917;
+}
+
+@layer components {
+    .card { @apply bg-white rounded-xl border border-stone-200 shadow-sm; }
+    .card-h { @apply px-5 py-3 border-b border-stone-200 font-semibold text-stone-800 flex items-center justify-between gap-3; }
+    .card-b { @apply p-5; }
+    .btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-50 cursor-pointer; }
+    .btn-primary { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-50 cursor-pointer bg-brand-600 text-white hover:bg-brand-700; }
+    .btn-ghost { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-50 cursor-pointer bg-white border border-stone-300 text-stone-700 hover:bg-stone-50; }
+    .btn-danger { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-50 cursor-pointer bg-red-600 text-white hover:bg-red-700; }
+    .btn-ok { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-50 cursor-pointer bg-emerald-600 text-white hover:bg-emerald-700; }
+    .input { @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-brand-600 focus:ring-2 focus:ring-brand-100 outline-none; }
+    .label { @apply block text-xs font-medium text-stone-600 mb-1; }
+    .tbl { @apply w-full text-sm; }
+    .tbl th { @apply text-left text-xs font-semibold uppercase tracking-wide text-stone-500 px-3 py-2 border-b border-stone-200 bg-stone-50; }
+    .tbl td { @apply px-3 py-2 border-b border-stone-100 align-top; }
+    .tbl tr:hover td { @apply bg-stone-50; }
+    .num { @apply text-right tabular-nums whitespace-nowrap; }
+    .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+    .kpi { @apply bg-white rounded-xl border border-stone-200 shadow-sm p-4; }
+    .kpi-l { @apply text-xs uppercase tracking-wide text-stone-500; }
+    .kpi-v { @apply mt-1 text-2xl font-semibold tabular-nums text-stone-900; }
+    .nav-a { @apply flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-300 hover:bg-stone-800 hover:text-white; }
+    .nav-a.active { @apply bg-stone-800 text-white; }
 }
