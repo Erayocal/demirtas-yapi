@@ -1,58 +1,141 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Demirtaş Yapı Market – Ön Muhasebe, Stok ve Saha Satış Sistemi
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+72 saatlik aday projesi. Laravel 13 (PHP 8.3+) + MySQL 8.4 web uygulaması, çevrimdışı çalışan Android saha uygulaması (Expo / React Native) ve ürünün tanıtım sitesi (**Kalfa**).
 
-## About Laravel
+| | |
+|---|---|
+| Canlı sistem | https://demirtas-yapi-production-56cefb.laravel.cloud/login |
+| Tanıtım sitesi | https://demirtas-yapi-production-56cefb.laravel.cloud/ |
+| Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions her `main` push'unda derler) |
+| Aktarım raporu | Canlıda **Aktarım Raporu** ekranı → "Excel olarak indir" |
+| Testler | 97 PHPUnit testi (SQLite + MySQL, PHP 8.3/8.4) + 11 mobil test (Vitest), her push'ta GitHub Actions |
+| Yapay zekâ beyanı | [YAPAY_ZEKA_BEYANI.md](YAPAY_ZEKA_BEYANI.md) |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Deneme kullanıcıları
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Parola teslim e-postasındadır (repoda tutulmaz; canlıda `DEMO_PASSWORD` ortam değişkeninden gelir).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Rol | Kullanıcı | Görebildikleri |
+|---|---|---|
+| Patron | patron@demirtas.test | Her şey: panel, onaylar, yapay zekâ asistanı, işlem kaydı |
+| Muhasebe | muhasebe@demirtas.test | Cariler, faturalar, tahsilat, çekler, yaşlandırma, kurlar, aktarım |
+| Depo | depo@demirtas.test | Siparişler (salt sevk), stok, transfer, sayım, kritik stok |
+| Satışçı | emre@, mehmet@, serkan@, ahmet@demirtas.test | Yalnızca kendi carileri ve siparişleri; fiyat değiştiremez |
 
-## Learning Laravel
+Mobil uygulamaya satışçı kullanıcılarıyla giriş yapılır.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+---
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Kurulum (yerel)
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Gereksinimler: PHP 8.3+, Composer, Node 20+. Veritabanı varsayılan olarak SQLite'tır; MySQL için `.env` içinde `DB_CONNECTION=mysql` ayarlanır.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/Erayocal/demirtas-yapi.git && cd demirtas-yapi
+composer install
+npm install && npm run build
+cp .env.example .env && php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+php artisan demirtas:setup          # 7 kullanıcı + eski Excel'in aktarımı (yalnızca ilk çalıştırmada)
+php artisan db:seed --class=DemoActivitySeeder   # (isteğe bağlı) son 60 günün örnek satış/tahsilat hareketleri – yalnızca yerel
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+`DEMO_PASSWORD` boşsa yerel parola `Demirtas!2026` olur.
 
-## Contributing
+| Ortam değişkeni | Açıklama |
+|---|---|
+| `DEMO_PASSWORD` | Deneme kullanıcılarının parolası |
+| `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Yapay zekâ asistanı (Google Gemini). Anahtar yoksa asistan kibar bir hata verir, gerisi çalışır |
+| `FX_RATE_TYPE` | TCMB kur tipi: `selling` (döviz satış, varsayılan) veya `buying` |
+| `GA4_MEASUREMENT_ID`, `META_PIXEL_ID` | Tanıtım sitesi ölçümü (boşsa yüklenmez) |
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+**Eski verinin aktarımı (tekrar çalıştırılabilir):**
 
-## Code of Conduct
+```bash
+php artisan demirtas:import database/data/demirtas_eski_kayitlar.xlsx [--eur-rate=50.3765]
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+**Testler:** `php artisan test` · Mobil: `cd mobile && npm test`
 
-## Security Vulnerabilities
+**Canlı (Laravel Cloud, Frankfurt):** `main` dalına push → otomatik deploy. Deploy komutu: `php artisan migrate --force && php artisan demirtas:setup`. HTTPS, HSTS ve güvenlik başlıkları açık.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+**Mobil:** `cd mobile && npm install && npx expo start`. API adresi `mobile/app.json → extra.apiUrl`. APK, `.github/workflows/android-apk.yml` ile derlenip `apk-latest` sürümüne yüklenir.
 
-## License
+---
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Mimari
+
+```
+app/Domain/      Framework'ten bağımsız iş kuralları (saf PHP, veritabanısız test edilir)
+  Support/       Money (kuruş), Quantity (milli-birim), TrNumber/TrDate (dağınık Türkçe sayı ve tarih), TaxId (VKN/TCKN)
+  Sales/         InvoiceCalculator – iskonto, genel iskonto dağıtımı, KDV
+  Receivables/   AgingCalculator – FIFO yaşlandırma
+  Stock/         UnitConverter – torba/ton/kg/palet çevrimi
+  Import/        XlsxReader, CariImportPlanner, ProductImportPlanner – eski Excel'in temizlenmesi
+app/Services/    Veritabanına yazan işlemler; her biri tek transaction
+  SalesService, StockService, RiskService, ReceivablesService, DashboardService,
+  LegacyImportService, ExchangeRateService (TCMB), FxService (EUR), EInvoice/UblTrBuilder, Assistant/*
+app/Support/Permissions.php   Rol → yetki haritası (tek kaynak)
+mobile/          Expo / React Native saha uygulaması
+```
+
+### Temel kararlar
+
+1. **Para kuruş olarak tamsayı, miktar milli-birim (×1000) olarak tamsayı tutulur.** Float yuvarlama hatası yok; ticari yuvarlama (yarım yukarı) tek yerde (`Money::divRound`).
+2. **Bakiye ve stok hiçbir yerde saklanmaz, her zaman hareketlerin toplamıdır.** Cari bakiye = `account_transactions` toplamı, stok = `stock_movements` toplamı. Bakiye ile hareketler çelişemez; geçmiş tarihli bakiye/stok sorgusu bedavadır.
+3. **Fatura hesabı:** brüt → satır iskontosu → satır net → genel iskonto (KDV'den önce, satırlara net tutarları oranında, kuruşlar en büyük kalan yöntemiyle dağıtılır) → matrah → KDV (satır bazında yuvarlanır, oran bazında toplanır). Kısmi faturalarda KDV her faturada kendi matrahından hesaplanır; bu yüzden fatura toplamları sipariş tahmininden kuruş farklı olabilir (VUK'a uygun, testli).
+4. **Belge akışı:** Sipariş → (risk kontrolü / patron onayı) → İrsaliye (**stok burada düşer**) → Fatura (**cari burada borçlanır**, vade = fatura tarihi + cari vade günü) → Tahsilat (nakit, havale, kart, çek). "Kalanı sevk et + faturala" kalan miktarı önce irsaliyeler, sonra faturalar; stok iki kez düşmez. Negatif stoka sevk edilemez.
+5. **Risk** = bakiye + portföydeki tahsil edilmemiş çekler + onaylı açık siparişlerin kalan tutarı. Limiti aşan sipariş ve peşin çalışılan carinin siparişi patron onayına düşer; konkordatodaki cariye satış tamamen kapalıdır.
+6. **Yaşlandırma:** Tahsilatlar en eski vadeli borçtan düşülür (FIFO). Dilimler: vadesi gelmemiş, 0–30, 31–60, 61–90, 90+ gün (vade tarihine göre).
+7. **Belge numaraları** satır kilitli sayaçla (`SELECT … FOR UPDATE`) üretilir; e-Fatura numarası GİB biçimindedir (`DMR2026000000001`).
+8. **Çift kayıt koruması:** Web ve mobil siparişler cihazda üretilen `client_uuid` ile gelir; aynı sipariş ikinci kez gönderilirse yenisi açılmaz.
+9. **Güvenlik:** Her route `can:` yetkisiyle korunur (menüde gizlemek yetmez, URL elle yazılsa da 403). Satışçı yalnızca kendi carilerini görür. Giriş denemesi sınırı, CSRF, Blade kaçışlama, CSP/HSTS/X-Frame başlıkları. Tüm değişiklikler eski/yeni değerleriyle **değiştirilemez işlem kaydına** (`audit_logs`) yazılır.
+10. **Döviz (EUR):** Alış faturası ve ödemeler TCMB kuruyla (varsayılan döviz satış, ayarlanabilir) TL'ye çevrilir; tarihli arşiv adresi kullanılır, tatil/hafta sonunda önceki iş gününe düşülür, kurlar önbelleğe alınır. Ödeme, açık döviz borçlarını FIFO kapatır; kur farkı otomatik ayrı satır olarak yazılır.
+11. **e-Fatura:** UBL-TR 1.2 XML, GİB XSD şemasına karşı her CI çalışmasında doğrulanır. İskontolar satır `AllowanceCharge` içindedir. İmza (mali mühür) entegratör tarafından eklenecek şekilde işaretli yer tutucu bırakıldı.
+12. **Yapay zekâ asistanı (salt okunur):** Gemini'ye veritabanı erişimi verilmez; yalnızca beyaz listedeki 9 okuma fonksiyonunu çağırabilir (en borçlu müşteriler, yaşlandırma, satış karşılaştırma, kritik stok, nakit tahmini vb.). Bu fonksiyonlar ayrı bağlantıda `READ ONLY` transaction içinde çalışır. Yalnızca patron kullanır, dakikada 10 istek sınırı vardır.
+13. **Mobil çevrimdışı:** Müşteri ve ürün listesi cihazda önbelleklenir, siparişler kuyruğa yazılır, bağlantı gelince otomatik gönderilir; token güvenli depoda (Secure Store) tutulur.
+
+---
+
+## Varsayımlar
+
+Brif belirsiz kaldığında aşağıdaki varsayımlar yapıldı ve 36. saat raporunda firmaya iletildi. Hepsi kodda tek bir yerden değiştirilebilir.
+
+**Veri aktarımı** (aktarım raporunda da yazar):
+- Açılış bakiyeleri ve stoklar 31.12.2025 tarihli tek açılış hareketi olarak yazıldı; yaşlandırmada bu tarih vade kabul edildi.
+- Aynı VKN/TCKN = aynı firma. Mükerrer kartlar birleştirildi; bakiyeleri silinmeden ana karta ayrı satır olarak eklendi (muhasebe çift kayıt olup olmadığını teyit etmeli).
+- VKN'si olmayan ama ismi benzeyen kartlar otomatik birleştirilmedi, yalnızca uyarı verildi.
+- Excel'in baştaki sıfırı sildiği VKN'ler (hücre sayı tipindeyse ve sıfır eklenince kontrol hanesi tutuyorsa) düzeltildi; metin olarak yanlış yazılmışlara dokunulmadı.
+- Risk limiti boş olan müşteriye limit 0 verildi (siparişleri patron onayına düşer); "limitsiz" yazanlar limitsiz.
+- B/A boşsa müşteri borçlu, tedarikçi alacaklı kabul edildi; negatif tutarlar ters yönde kaydedildi.
+- "?" ve "yaklaşık 15 bin" gibi kesin olmayan bakiyeler aktarılmadı; kart açıldı, bakiye muhasebe tarafından girilmeli.
+- KDV %18 → %20, %8 → %10 (10.07.2023 oran değişikliği). "KDV dahil" yazan fiyatlar KDV hariçe çevrildi.
+- Negatif, "sayılacak" veya okunamayan stoklar 0 ile açıldı ve sayım listesine alındı.
+- Çakışan stok kodlarında kod, kategorisi kod önekiyle uyan üründe kaldı; diğerine yeni kod verildi. Yeni kodlar mevcut en büyük numaradan devam eder.
+- EUR bakiyeler TCMB 31.12.2025 döviz satış kuruyla TL'ye çevrildi; döviz tutarı ayrıca saklandı.
+- Ayrılan satışçı ("Hakan Bey") cariye atanmadı.
+
+**İş kuralları:**
+- Stok faturada değil irsaliyede (mal depodan çıktığında) düşer; fatura kesildiğinde stok her durumda düşmüş olur.
+- Varsayılan vade 30 gün (cari kartından değişir).
+- Satışçı liste fiyatını değiştiremez, iskonto girebilir; patron ve muhasebe fiyat değiştirebilir.
+- Portföydeki çek vadesinde tahsil edilene kadar risk sayılır; karşılıksız çek cariyi yeniden borçlandırır.
+- Firma bilgileri (unvan, VKN 1234567808) hayalidir: `config/company.php`.
+
+---
+
+## Bitmeyen / yarım kalan kısımlar
+
+Dürüst liste; her biri için ne yapılacağı da yazılı.
+
+- **e-Fatura gönderimi ve imza:** XML üretiliyor ve şemaya göre doğrulanıyor, ancak mali mühür imzası ve entegratöre (GİB) gönderim yok (brifte gönderim beklenmiyordu). Alıcının e-Fatura mükellefi olup olmadığı sorgulanmıyor; mükellef değilse gerçekte e-Arşiv kesilmeli.
+- **GİB şematron kuralları otomatik çalıştırılmıyor:** XSD doğrulaması CI'da otomatik; şematron kuralları `.sch` dosyasından tek tek okunarak elle kontrol edildi (ortamım dışarıdan indirilen XSLT'yi çalıştırmaya izin vermedi).
+- **TL alış faturası, iade ve iade faturası yok.** Stok girişi açılış, sayım ve depo transferiyle yapılıyor; alış tarafı yalnızca EUR tedarikçi faturası olarak var.
+- **Kullanıcı yönetimi ekranı yok** (`users.manage` yetkisi tanımlı, ekran yapılmadı). Kullanıcılar `demirtas:setup` ile oluşturuluyor. Parola sıfırlama da yok.
+- **Ekstre e-postayla gönderilmiyor**, PDF olarak indiriliyor.
+- **Mobil uygulama:** Yalnızca Android, debug anahtarıyla imzalı (Play Store için ayrı keystore gerekir). Mobilde tahsilat girişi yok; sipariş, müşteri bakiyesi ve limit görüntüleme var. Gerçek cihaz testi sınırlı yapıldı.
+- **Meta Pixel kimliği girilmedi:** Kod hazır ve çerez onayından sonra yükleniyor; firma kendi Meta Business hesabının kimliğini `META_PIXEL_ID` olarak girince aktifleşir. GA4 aktif.
+- **Performans:** Bakiye/stok her seferinde hareketlerden hesaplanıyor; bu veri hacminde anlık. Yüz binlerce harekette dönem sonu özet tablosu eklenmeli.
+- **Canlı uygulama kullanılmadığında uykuya geçiyor** (maliyet tercihi); ilk istek birkaç saniye sürebilir.
