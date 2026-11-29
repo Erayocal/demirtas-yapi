@@ -35,8 +35,10 @@ class FxController extends Controller
     public function rates(Request $request, ExchangeRateService $rates)
     {
         if ($request->isMethod('post')) {
-            $r = $rates->rateOn('EUR', now()->toDateString());
-            return back()->with($r ? 'ok' : 'error', $r ? "TCMB EUR kuru alındı: $r" : 'TCMB servisine şu an ulaşılamadı.');
+            $r = $rates->latest('EUR');
+            return back()->with($r ? 'ok' : 'error', $r
+                ? 'TCMB EUR kuru: ' . rtrim(rtrim($r['rate'], '0'), '.') . ' (' . \App\Support\Fmt::date($r['date']) . ' tarihli son yayımlanan kur)'
+                : 'TCMB servisine şu an ulaşılamadı.');
         }
         return view('fx.rates', [
             'rates' => DB::table('exchange_rates')->whereIn('currency', ['EUR', 'USD'])->orderByDesc('date')->orderBy('currency')->limit(60)->get(),

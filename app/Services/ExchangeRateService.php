@@ -6,8 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
- * TCMB günlük kurları. Kaynak: https://www.tcmb.gov.tr/kurlar/today.xml
- * Geçmiş tarih: https://www.tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml
+ * TCMB günlük kurları. Kaynak: https://www.tcmb.gov.tr/kurlar/YYYYMM/DDMMYYYY.xml
  *
  * TCMB hafta sonu ve resmi tatillerde kur yayımlamaz; o günler için bir önceki iş gününün
  * kuru geçerlidir (en fazla 7 gün geriye bakılır).
@@ -27,9 +26,9 @@ class ExchangeRateService
         for ($i = 0; $i < 7; $i++) {
             $d = $day->modify("-$i days")->format('Y-m-d');
             $cached = DB::table('exchange_rates')->where(['date' => $d, 'currency' => $currency])->value($col);
-            if ($cached !== null) return (string) $cached;
+            if ($cached !== null) return number_format((float) $cached, 6, '.', '');   // veritabanından bağımsız tek biçim
             $rates = $this->fetch($d);
-            if ($rates === false) return null;          // ağ hatası: 7 kez beklemeden hemen vazgeç
+            if ($rates === false) return null;
             if ($rates !== null) {
                 foreach ($rates as $cur => [$buy, $sell]) {
                     DB::table('exchange_rates')->updateOrInsert(['date' => $d, 'currency' => $cur],
@@ -42,23 +41,32 @@ class ExchangeRateService
     }
 
     /**
+     * Her zaman tarihli arşiv adresi kullanılır (today.xml değil): böylece her kur kendi yayım
+     * tarihiyle saklanır. Kur yayımlanmamış günlerde (hafta sonu, tatil, 15:30 öncesi) TCMB 404 döner
+     * ve bir önceki güne bakılır.
      * @return array<string, array{0:string,1:string}>|null|false
-     *   dizi = kurlar, null = o gün kur yayımlanmamış (hafta sonu/tatil, 404), false = TCMB'ye ulaşılamadı
+     *   dizi = kurlar, null = o gün için kur yok (önceki güne bak), false = TCMB'ye bağlanılamadı (vazgeç)
      */
     protected function fetch(string $date): array|null|false
     {
         $d = new \DateTimeImmutable($date);
-        $url = $d->format('Y-m-d') === now()->format('Y-m-d')
-            ? 'https://www.tcmb.gov.tr/kurlar/today.xml'
-            : sprintf('https://www.tcmb.gov.tr/kurlar/%s/%s.xml', $d->format('Ym'), $d->format('dmY'));
+        $url = sprintf('https://www.tcmb.gov.tr/kurlar/%s/%s.xml', $d->format('Ym'), $d->format('dmY'));
         try {
             $res = Http::connectTimeout(3)->timeout(5)->get($url);
         } catch (\Throwable) {
-            return false;
+            return false;                       // bağlantı/zaman aşımı: 7 kez beklemeden vazgeç
         }
-        if ($res->status() === 404) return null;
-        if (!$res->ok()) return false;
-        return self::parse($res->body());
+        if (!$res->ok()) return null;           // 404 vb.: o gün yayım yok
+        return self::parse($res->body());       // bozuk içerik de null -> önceki gün
+    }
+
+    /** Son yayımlanmış kur ve yayım tarihi (ekranda "hangi günün kuru" göstermek için). */
+    public function latest(string $currency, ?string $type = null): ?array
+    {
+        $rate = $this->rateOn($currency, now()->toDateString(), $type);
+        if ($rate === null) return null;
+        $date = DB::table('exchange_rates')->where('currency', $currency)->where('date', '<=', now()->toDateString())->orderByDesc('date')->value('date');
+        return ['rate' => $rate, 'date' => $date];
     }
 
     /** TCMB XML -> [kod => [döviz alış, döviz satış]] */
