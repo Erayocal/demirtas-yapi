@@ -11,6 +11,14 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Belge numarası sayaçları (aynı anda iki fatura aynı numarayı alamasın diye satır kilidiyle artırılır)
+        Schema::create('sequences', function (Blueprint $t) {
+            $t->string('name', 30);
+            $t->unsignedSmallInteger('year');
+            $t->unsignedBigInteger('value')->default(0);
+            $t->primary(['name', 'year']);
+        });
+
         Schema::create('orders', function (Blueprint $t) {
             $t->id();
             $t->string('number', 20)->unique();
@@ -23,6 +31,7 @@ return new class extends Migration
             $t->string('status', 20)->index();
             $t->string('general_discount_type', 6)->nullable();   // pct | amount
             $t->decimal('general_discount_value', 12, 2)->default(0);
+            $t->bigInteger('general_discount_applied')->default(0);  // kısmi faturalarda kullanılan tutar iskonto, kuruş
             $t->bigInteger('total')->default(0);                  // kuruş, KDV dahil (bilgi amaçlı)
             $t->string('approval_reason')->nullable();
             $t->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
@@ -127,7 +136,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['payments', 'invoice_lines', 'invoices', 'dispatch_lines', 'dispatches', 'order_lines', 'orders'] as $tb) {
+        foreach (['sequences', 'payments', 'invoice_lines', 'invoices', 'dispatch_lines', 'dispatches', 'order_lines', 'orders'] as $tb) {
             Schema::dropIfExists($tb);
         }
     }
