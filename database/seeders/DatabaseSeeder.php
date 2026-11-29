@@ -14,7 +14,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $pw = Hash::make(env('DEMO_PASSWORD', 'Demirtas!2026'));
+        // Boş bırakılırsa (ör. .env.example'daki 'DEMO_PASSWORD=') varsayılan kullanılır; boş parola asla kaydedilmez
+        $pw = Hash::make(env('DEMO_PASSWORD') ?: 'Demirtas!2026');
         $users = [
             ['Ali Demirtaş', 'patron@demirtas.test', 'patron'],
             ['Muhasebe Kullanıcısı', 'muhasebe@demirtas.test', 'muhasebe'],
