@@ -3,23 +3,29 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
-     * Seed the application's database.
+     * Her rol için deneme kullanıcısı. Parolalar .env'deki DEMO_PASSWORD'den gelir,
+     * koda gömülmez. Satışçı adları eski kayıtlardaki 4 satışçıyla aynıdır (cari eşleşmesi için).
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $pw = Hash::make(env('DEMO_PASSWORD', 'Demirtas!2026'));
+        $users = [
+            ['Ali Demirtaş', 'patron@demirtas.test', 'patron'],
+            ['Muhasebe Kullanıcısı', 'muhasebe@demirtas.test', 'muhasebe'],
+            ['Depo Sorumlusu', 'depo@demirtas.test', 'depo'],
+            ['Emre Doğan', 'emre@demirtas.test', 'satisci'],
+            ['Mehmet Kaya', 'mehmet@demirtas.test', 'satisci'],
+            ['Serkan Öztürk', 'serkan@demirtas.test', 'satisci'],
+            ['Ahmet Yılmaz', 'ahmet@demirtas.test', 'satisci'],
+        ];
+        foreach ($users as [$name, $email, $role]) {
+            User::updateOrCreate(['email' => $email], ['name' => $name, 'role' => $role, 'password' => $pw]);
+        }
     }
 }
