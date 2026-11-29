@@ -1,0 +1,63 @@
+name: Android APK
+
+# Saha satış uygulamasının APK'sı. Expo prebuild ile native proje üretilir, Gradle ile derlenir.
+# Çıktı: iş akışı artefaktı + "apk-latest" GitHub sürümünde indirilebilir APK.
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Bağımlılıklar
+        run: npm ci
+
+      - name: Birim testleri ve tip kontrolü
+        run: npm test && npx tsc --noEmit
+
+      - name: Native Android projesini üret
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: APK derle
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: demirtas-saha-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: GitHub sürümüne yükle (apk-latest)
+        working-directory: mobile
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk demirtas-saha.apk
+          gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --title "Saha satış APK (son sürüm)" --notes "Her mobile/ değişikliğinde otomatik derlenir."
+          gh release upload apk-latest demirtas-saha.apk --clobber
