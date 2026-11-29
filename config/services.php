@@ -39,6 +39,8 @@ return [
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-flash-latest'),
+        // Ana model yoğun (503) veya kotası dolu (429) ise sırayla denenir. Virgülle ayrılmış liste.
+        'fallback_models' => array_filter(array_map('trim', explode(',', env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest,gemini-2.5-flash')))),
         'timeout' => (int) env('GEMINI_TIMEOUT', 25),
     ],
 
