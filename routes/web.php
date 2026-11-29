@@ -7,6 +7,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FxController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\LandingController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
@@ -19,6 +20,13 @@ use Illuminate\Support\Facades\Route;
 | Yetkisiz kullanıcı menüde görmez; URL'yi elle yazarsa 403 alır.
 */
 
+// Kalfa tanıtım sitesi (herkese açık)
+Route::get('/', [LandingController::class, 'index'])->name('landing');
+Route::post('/demo-talep', [LandingController::class, 'store'])->name('landing.demo')->middleware('throttle:5,1');
+Route::get('/demo-tesekkurler', [LandingController::class, 'thanks'])->name('landing.thanks');
+Route::get('/robots.txt', [LandingController::class, 'robots']);
+Route::get('/sitemap.xml', [LandingController::class, 'sitemap']);
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');   // brute-force koruması
@@ -26,7 +34,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    Route::get('/', [AuthController::class, 'home'])->name('home');
+    Route::get('/baslangic', [AuthController::class, 'home'])->name('home');
+    Route::get('/demo-talepleri', [LandingController::class, 'requests'])->name('landing.requests')->middleware('can:dashboard.view');
     Route::get('/panel', [DashboardController::class, 'index'])->name('dashboard')->middleware('can:dashboard.view');
 
     // Cariler

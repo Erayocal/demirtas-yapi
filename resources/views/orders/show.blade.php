@@ -47,7 +47,7 @@
     <div class="card card-b text-sm space-y-1.5">
         <div class="flex justify-between"><span>Brüt</span><span class="tabular-nums">{{ Fmt::tl($totals->gross()) }}</span></div>
         <div class="flex justify-between"><span>Satır iskontoları</span><span class="tabular-nums">−{{ Fmt::tl($totals->lineDiscounts()) }}</span></div>
-        <div class="flex justify-between"><span>Genel iskonto @if($order->general_discount_type==='pct')(%{{ rtrim(rtrim($order->general_discount_value, '0'), '.') }})@endif</span><span class="tabular-nums">−{{ Fmt::tl($totals->generalDiscount) }}</span></div>
+        @if($totals->generalDiscount)<div class="flex justify-between"><span>Genel iskonto @if($order->general_discount_type==='pct')(%{{ rtrim(rtrim($order->general_discount_value, '0'), '.') }})@endif</span><span class="tabular-nums">−{{ Fmt::tl($totals->generalDiscount) }}</span></div>@endif
         @foreach($totals->byVatRate as $r => $v)<div class="flex justify-between text-stone-600"><span>KDV %{{ $r }} (matrah {{ Fmt::tl($v['base']) }})</span><span class="tabular-nums">{{ Fmt::tl($v['vat']) }}</span></div>@endforeach
         <div class="flex justify-between font-semibold text-base border-t pt-2"><span>Genel toplam</span><span class="tabular-nums">{{ Fmt::tl($totals->grandTotal()) }} ₺</span></div>
         @if($order->note)<p class="text-stone-600 pt-2 border-t">{{ $order->note }}</p>@endif

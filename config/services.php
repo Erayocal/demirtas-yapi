@@ -35,6 +35,12 @@ return [
         ],
     ],
 
+    // Kalfa tanıtım sitesi ölçümü (herkese açık kimlikler, gizli değil)
+    'tracking' => [
+        'ga4_id' => env('GA4_MEASUREMENT_ID'),
+        'meta_pixel_id' => env('META_PIXEL_ID'),
+    ],
+
     // Yapay zekâ asistanı (Google Gemini). Anahtar yalnızca sunucu ortam değişkeninde tutulur.
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
