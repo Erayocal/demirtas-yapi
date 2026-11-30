@@ -1,19 +1,18 @@
 import { defineConfig } from 'vite';
-import laravel from 'laravel-vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 
-// Harici font yok: sistem fontları kullanılır (dış sunucuya bağımlılık ve gizlilik riski yok, CSP sade kalır).
+// Yalnızca derleme aracı: CSS (Tailwind) ve JS public/assets altına sabit adlarla yazılır.
+// Derlenmiş dosyalar depoya eklenir; sunucuda Node.js gerekmez.
 export default defineConfig({
-    plugins: [
-        laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/landing.js'],
-            refresh: true,
-        }),
-        tailwindcss(),
-    ],
-    server: {
-        watch: {
-            ignored: ['**/storage/framework/views/**'],
+    plugins: [tailwindcss()],
+    publicDir: false,
+    build: {
+        outDir: 'public/assets',
+        emptyOutDir: true,
+        cssCodeSplit: true,
+        rollupOptions: {
+            input: { app: 'resources/js/app.js', landing: 'resources/js/landing.js', style: 'resources/css/app.css' },
+            output: { entryFileNames: '[name].js', assetFileNames: (a) => (a.names?.[0]?.endsWith('.css') ? 'app.css' : '[name][extname]') },
         },
     },
 });

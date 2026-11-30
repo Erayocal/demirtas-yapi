@@ -1,0 +1,75 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * Komut satırı:
+ *   php bin/console setup [--force-import]     Şema + deneme kullanıcıları + ilk veri aktarımı (her deploy'da güvenle çalışır)
+ *   php bin/console import <dosya.xlsx> [--eur-rate=50.3765] [--report=aktarim_raporu.xlsx]
+ *   php bin/console demo-activity              (yalnızca yerel) son 5 haftanın örnek satış/tahsilat hareketleri
+ */
+
+use App\Core\Db;
+use App\Services\ImportReportExporter;
+use App\Services\LegacyImportService;
+use App\Support\Seeder;
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+$args = array_slice($argv, 1);
+$cmd = array_shift($args) ?? 'help';
+$opt = function (string $name) use ($args): ?string {
+    foreach ($args as $a) if (str_starts_with($a, "--$name=")) return substr($a, strlen($name) + 3);
+    return in_array("--$name", $args, true) ? '1' : null;
+};
+$positional = array_values(array_filter($args, fn ($a) => !str_starts_with($a, '--')));
+
+function schema(): void
+{
+    $sql = file_get_contents(dirname(__DIR__) . '/database/schema.sql');
+    foreach (array_filter(array_map('trim', preg_split('/;\s*\n/', $sql))) as $stmt) {
+        if (preg_match('/^(--[^\n]*\n?)+$/', $stmt)) continue;
+        Db::pdo()->exec($stmt);
+    }
+    try {
+        foreach (array_filter(array_map('trim', explode("\n", file_get_contents(dirname(__DIR__) . '/database/audit_triggers.sql')))) as $line) {
+            if (!str_starts_with($line, '--')) Db::pdo()->exec(rtrim($line, ';'));
+        }
+    } catch (Throwable $e) {
+        fwrite(STDERR, "Uyarı: işlem kaydı tetikleyicileri oluşturulamadı ({$e->getMessage()}). Uygulama yine de kayıtları yalnızca ekler.\n");
+    }
+}
+
+switch ($cmd) {
+    case 'setup':
+        schema();
+        Seeder::users();
+        echo "Şema ve deneme kullanıcıları hazır.\n";
+        if (Db::value('SELECT id FROM import_runs LIMIT 1') && !$opt('force-import')) {
+            echo "Aktarım daha önce yapılmış, atlandı.\n";
+            break;
+        }
+        $r = (new LegacyImportService())->run(dirname(__DIR__) . '/database/data/demirtas_eski_kayitlar.xlsx');
+        echo 'Aktarım tamamlandı: ' . json_encode($r['summary'], JSON_UNESCAPED_UNICODE) . "\n";
+        break;
+
+    case 'import':
+        $file = $positional[0] ?? null;
+        if (!$file || !is_file($file)) { fwrite(STDERR, "Dosya bulunamadı: $file\n"); exit(1); }
+        $r = (new LegacyImportService())->run($file, $opt('eur-rate'));
+        foreach ($r['summary'] as $sheet => $counts) {
+            echo "$sheet\n";
+            foreach ($counts as $k => $v) printf("  %-26s %5d\n", $k, $v);
+        }
+        $out = $opt('report') ?? 'aktarim_raporu.xlsx';
+        (new ImportReportExporter())->export($r['cari'], $r['products'], $r['summary'], $out, LegacyImportService::ASSUMPTIONS);
+        echo "Aktarım raporu: $out (import_runs #{$r['run_id']})\n";
+        break;
+
+    case 'demo-activity':
+        Seeder::demoActivity();
+        echo "Örnek hareketler oluşturuldu.\n";
+        break;
+
+    default:
+        echo "Kullanım: php bin/console setup | import <dosya.xlsx> [--eur-rate=] | demo-activity\n";
+}
