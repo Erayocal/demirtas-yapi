@@ -73,7 +73,7 @@ function route(string $name, mixed $param = null, array $query = []): string
         'orders.approvals' => '/onaylar', 'orders.approve' => '/siparisler/{}/onay', 'orders.dispatch' => '/siparisler/{}/sevk',
         'orders.invoice' => '/siparisler/{}/fatura',
         'invoices.index' => '/faturalar', 'invoices.show' => '/faturalar/{}', 'invoices.ubl' => '/faturalar/{}/ubl.xml',
-        'fx.purchase' => '/cariler/{}/doviz-fatura', 'fx.payment' => '/cariler/{}/doviz-odeme', 'fx.rates' => '/kurlar',
+        'fx.purchase' => '/cariler/{}/doviz-fatura', 'fx.payment' => '/cariler/{}/doviz-odeme', 'fx.rates' => '/kurlar', 'fx.manual' => '/kurlar/manuel',
         'payments.create' => '/tahsilat/yeni', 'payments.store' => '/tahsilat', 'cheques.index' => '/cekler', 'cheques.settle' => '/cekler/{}',
         'import.index' => '/aktarim-raporu', 'import.download' => '/aktarim-raporu.xlsx',
         'assistant.index' => '/asistan', 'assistant.ask' => '/asistan', 'assistant.clear' => '/asistan/temizle',

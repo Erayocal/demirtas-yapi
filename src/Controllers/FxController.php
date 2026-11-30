@@ -46,6 +46,24 @@ final class FxController
         return $d;
     }
 
+    /** TCMB'ye ulaşılamadığında yetkili kişi o günün resmi TCMB kurunu elle girer (kaynak: MANUEL, işlem kaydına yazılır). */
+    public function manualRate(Request $r): Response
+    {
+        $d = Validator::validate($r->body, ['date' => 'required|date', 'buying' => 'required|string', 'selling' => 'required|string'],
+            ['date' => 'Tarih', 'buying' => 'Döviz alış', 'selling' => 'Döviz satış']);
+        foreach (['buying', 'selling'] as $k) {
+            $d[$k] = str_replace(',', '.', $d[$k]);
+            if (!preg_match('/^\d{1,4}(\.\d{1,6})?$/', $d[$k]) || (float) $d[$k] <= 0) throw new ValidationException([$k => 'Kur geçersiz (ör. 50,3765).']);
+        }
+        if ($d['date'] > date('Y-m-d')) throw new ValidationException(['date' => 'İleri tarihli kur girilemez.']);
+        if ((float) $d['buying'] > (float) $d['selling']) throw new ValidationException(['selling' => 'Satış kuru alış kurundan küçük olamaz.']);
+        $old = Db::one("SELECT * FROM exchange_rates WHERE date = ? AND currency = 'EUR'", [$d['date']]);
+        Db::upsert('exchange_rates', ['date' => $d['date'], 'currency' => 'EUR', 'buying' => $d['buying'], 'selling' => $d['selling'],
+            'source' => 'MANUEL', 'created_at' => Db::now(), 'updated_at' => Db::now()], ['buying', 'selling', 'source', 'updated_at']);
+        \App\Core\Audit::record('fx_rate_manual', 'exchange_rates', null, $old, ['date' => $d['date'], 'currency' => 'EUR', 'buying' => $d['buying'], 'selling' => $d['selling']]);
+        return Response::back()->with('ok', 'EUR kuru ' . Fmt::date($d['date']) . ' için elle kaydedildi (kaynak: MANUEL).');
+    }
+
     /** TCMB kurları: önbellekteki son kurlar + bugünü çek. */
     public function rates(Request $r): Response
     {

@@ -77,6 +77,7 @@ $r->get('/faturalar/{id}/ubl.xml', [InvoiceController::class, 'ubl'], $auth('can
 $r->post('/cariler/{id}/doviz-fatura', [FxController::class, 'purchase'], $auth('can:payments.manage'));
 $r->post('/cariler/{id}/doviz-odeme', [FxController::class, 'payment'], $auth('can:payments.manage'));
 $r->match(['GET', 'POST'], '/kurlar', [FxController::class, 'rates'], $auth('can:rates.view'));
+$r->post('/kurlar/manuel', [FxController::class, 'manualRate'], $auth('can:rates.view'));
 
 // Tahsilat ve çekler
 $r->get('/tahsilat/yeni', [PaymentController::class, 'create'], $auth('can:payments.manage'));

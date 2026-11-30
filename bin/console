@@ -44,7 +44,12 @@ switch ($cmd) {
         schema();
         Seeder::users();
         echo "Şema ve deneme kullanıcıları hazır.\n";
-        if (Db::value('SELECT id FROM import_runs LIMIT 1') && !$opt('force-import')) {
+        // Açılış bakiyeleri için gereken tek kur: TCMB 31.12.2025 EUR (resmi, değişmez). Sunucu TCMB'ye ulaşamasa da aktarım doğru olsun diye eklenir.
+        Db::pdo()->exec("INSERT IGNORE INTO exchange_rates (date, currency, buying, selling, source, created_at, updated_at)
+            VALUES ('2025-12-31', 'EUR', 50.285900, 50.376500, 'TCMB', NOW(), NOW())");
+        $eurSkipped = Db::value("SELECT COUNT(*) FROM accounts WHERE currency = 'EUR'") > 0
+            && !Db::value("SELECT COUNT(*) FROM account_transactions WHERE currency = 'EUR'");
+        if (Db::value('SELECT id FROM import_runs LIMIT 1') && !$opt('force-import') && !$eurSkipped) {
             echo "Aktarım daha önce yapılmış, atlandı.\n";
             break;
         }

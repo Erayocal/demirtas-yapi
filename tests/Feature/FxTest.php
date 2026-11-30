@@ -99,4 +99,18 @@ class FxTest extends TestCase
         $this->assertSame(-36_000_00, $v['current']);
         $this->assertSame(-6_000_00, $v['difference']);   // bugün kapatılsa 6.000 TL kur farkı gideri
     }
+
+    public function test_tcmbye_ulasilamazsa_kur_elle_girilir_ve_kaydedilir(): void
+    {
+        $this->http('POST', '/kurlar/manuel', ['date' => '2026-11-27', 'buying' => '36,1', 'selling' => '36,25'], $this->u);
+        $row = Db::one("SELECT * FROM exchange_rates WHERE date = '2026-11-27' AND currency = 'EUR'");
+        $this->assertSame('MANUEL', $row['source']);
+        $this->assertEquals(36.25, (float) $row['selling']);
+        $this->assertNotEmpty($this->rows('audit_logs', "event = 'fx_rate_manual'"));
+        $this->assertSame('36.250000', (new ExchangeRateService())->rateOn('EUR', '2026-11-27', 'selling'));
+
+        $this->http('POST', '/kurlar/manuel', ['date' => '2026-11-26', 'buying' => '37', 'selling' => '36'], $this->u);
+        $this->assertNull(Db::one("SELECT id FROM exchange_rates WHERE date = '2026-11-26'"));
+        $this->http('POST', '/kurlar/manuel', ['date' => '2026-11-26', 'buying' => '36', 'selling' => '36.5'], $this->user('satisci'))->assertStatus(403);
+    }
 }
