@@ -30,6 +30,14 @@ final class Db
 
     public static function connect(?string $user = null, ?string $pass = null): PDO
     {
+        // Railway gibi platformlar tek bir bağlantı adresi verir: mysql://kullanıcı:parola@sunucu:port/veritabanı
+        if ($url = Config::get('DATABASE_URL', Config::get('MYSQL_URL'))) {
+            $u = parse_url((string) $url);
+            foreach (['DB_HOST' => $u['host'] ?? null, 'DB_PORT' => $u['port'] ?? 3306, 'DB_DATABASE' => ltrim($u['path'] ?? '', '/'),
+                         'DB_USERNAME' => isset($u['user']) ? urldecode($u['user']) : null, 'DB_PASSWORD' => isset($u['pass']) ? urldecode($u['pass']) : null] as $k => $v) {
+                if ($v !== null && $v !== '' && Config::get($k) === null) Config::set($k, (string) $v);
+            }
+        }
         $host = Config::get('DB_HOST', Config::get('MYSQLHOST', '127.0.0.1'));
         $port = Config::get('DB_PORT', Config::get('MYSQLPORT', '3306'));
         $name = Config::get('DB_DATABASE', Config::get('MYSQLDATABASE', 'demirtas'));
