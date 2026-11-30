@@ -1,14 +1,16 @@
 # Demirtaş Yapı Market – Ön Muhasebe, Stok ve Saha Satış Sistemi
 
-72 saatlik aday projesi. Laravel 13 (PHP 8.3+) + MySQL 8.4 web uygulaması, çevrimdışı çalışan Android saha uygulaması (Expo / React Native) ve ürünün tanıtım sitesi (**Kalfa**).
+72 saatlik aday projesi. **Framework kullanılmadan, saf PHP 8.3 + MySQL** ile yazılmış web uygulaması, çevrimdışı çalışan Android saha uygulaması (Expo / React Native) ve ürünün tanıtım sitesi (**Kalfa**).
+
+> **Not (müşteri talebi, 30.11.2026):** İlk teslim Laravel ile yapılmıştı. Müşteri Laravel kullanılmamasını istedi; uygulama aynı gün framework'süz PHP'ye taşındı. İş kuralları baştan framework'ten bağımsız yazıldığı için (`src/Domain`) hesaplar ve aktarım hiç değişmeden taşındı, sonuçlar birebir aynı. Laravel sürümü karşılaştırma için `laravel` dalında duruyor.
 
 | | |
 |---|---|
-| Canlı sistem | https://demirtas-yapi-production-56cefb.laravel.cloud/login |
-| Tanıtım sitesi | https://demirtas-yapi-production-56cefb.laravel.cloud/ |
-| Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions her `main` push'unda derler) |
+| Canlı sistem | {CANLI}/login |
+| Tanıtım sitesi | {CANLI}/ |
+| Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions derler) |
 | Aktarım raporu | Canlıda **Aktarım Raporu** ekranı → "Excel olarak indir" |
-| Testler | 97 PHPUnit testi (SQLite + MySQL, PHP 8.3/8.4) + 11 mobil test (Vitest), her push'ta GitHub Actions |
+| Testler | 111 PHPUnit testi (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4) + 11 mobil test (Vitest), her push'ta GitHub Actions |
 | Yapay zekâ beyanı | [YAPAY_ZEKA_BEYANI.md](YAPAY_ZEKA_BEYANI.md) |
 
 ## Deneme kullanıcıları
@@ -28,38 +30,39 @@ Mobil uygulamaya satışçı kullanıcılarıyla giriş yapılır.
 
 ## Kurulum (yerel)
 
-Gereksinimler: PHP 8.3+, Composer, Node 20+. Veritabanı varsayılan olarak SQLite'tır; MySQL için `.env` içinde `DB_CONNECTION=mysql` ayarlanır.
+Gereksinimler: PHP 8.3+ (pdo_mysql, zip, mbstring, curl, intl, gd), Composer, MySQL 8 veya MariaDB 10.6+.
+Composer yalnızca sınıf yükleme ve iki kütüphane için kullanılır: **PhpSpreadsheet** (aktarım raporu Excel'i) ve **Dompdf** (ekstre PDF'i). Framework yoktur.
 
 ```bash
 git clone https://github.com/Erayocal/demirtas-yapi.git && cd demirtas-yapi
 composer install
-npm install && npm run build
-cp .env.example .env && php artisan key:generate
-touch database/database.sqlite
-php artisan migrate
-php artisan demirtas:setup          # 7 kullanıcı + eski Excel'in aktarımı (yalnızca ilk çalıştırmada)
-php artisan db:seed --class=DemoActivitySeeder   # (isteğe bağlı) son 60 günün örnek satış/tahsilat hareketleri – yalnızca yerel
-php artisan serve
+cp .env.example .env                 # DB_* değerlerini girin (veya DATABASE_URL=mysql://kullanici:parola@sunucu:3306/veritabani)
+php bin/console setup                # tablolar + 7 deneme kullanıcısı + eski Excel'in aktarımı (yalnızca ilk kez)
+php bin/console demo-activity        # (isteğe bağlı, yalnızca yerel) son 5 haftanın örnek satış/tahsilat hareketleri
+php -S 127.0.0.1:8000 -t public public/index.php
 ```
 
-`DEMO_PASSWORD` boşsa yerel parola `Demirtas!2026` olur.
+`DEMO_PASSWORD` boşsa yerel parola `Demirtas!2026` olur. Derlenmiş CSS/JS (`public/assets`) depoda olduğu için sunucuda Node.js gerekmez; tasarımı değiştirmek için `npm install && npm run build`.
 
 | Ortam değişkeni | Açıklama |
 |---|---|
+| `DATABASE_URL` veya `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Veritabanı |
+| `APP_ENV` | `production` (HSTS + CSP açık, hata ayrıntısı gizli) / `local` |
 | `DEMO_PASSWORD` | Deneme kullanıcılarının parolası |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Yapay zekâ asistanı (Google Gemini). Anahtar yoksa asistan kibar bir hata verir, gerisi çalışır |
+| `ASSISTANT_DB_USERNAME`, `ASSISTANT_DB_PASSWORD` | İsteğe bağlı: asistan için yalnızca SELECT yetkili veritabanı kullanıcısı |
 | `FX_RATE_TYPE` | TCMB kur tipi: `selling` (döviz satış, varsayılan) veya `buying` |
 | `GA4_MEASUREMENT_ID`, `META_PIXEL_ID` | Tanıtım sitesi ölçümü (boşsa yüklenmez) |
 
 **Eski verinin aktarımı (tekrar çalıştırılabilir):**
 
 ```bash
-php artisan demirtas:import database/data/demirtas_eski_kayitlar.xlsx [--eur-rate=50.3765]
+php bin/console import database/data/demirtas_eski_kayitlar.xlsx [--eur-rate=50.3765] [--report=aktarim_raporu.xlsx]
 ```
 
-**Testler:** `php artisan test` · Mobil: `cd mobile && npm test`
+**Testler:** `vendor/bin/phpunit` (boş bir test veritabanı oluşturur; bağlantı `phpunit.xml` veya `DB_*` ortam değişkenleriyle) · Mobil: `cd mobile && npx vitest run`
 
-**Canlı (Laravel Cloud, Frankfurt):** `main` dalına push → otomatik deploy. Deploy komutu: `php artisan migrate --force && php artisan demirtas:setup`. HTTPS, HSTS ve güvenlik başlıkları açık.
+**Canlı (Railway, Docker):** `Dockerfile` PHP 8.3 + Apache imajı kurar, belge kökü yalnızca `public/`. Her açılışta `php bin/console setup` çalışır (tekrar çalıştırılabilir: tablolar `IF NOT EXISTS`, aktarım yalnızca ilk kez). Sağlık kontrolü: `/up`.
 
 **Mobil:** `cd mobile && npm install && npx expo start`. API adresi `mobile/app.json → extra.apiUrl`. APK, `.github/workflows/android-apk.yml` ile derlenip `apk-latest` sürümüne yüklenir.
 
@@ -68,18 +71,35 @@ php artisan demirtas:import database/data/demirtas_eski_kayitlar.xlsx [--eur-rat
 ## Mimari
 
 ```
-app/Domain/      Framework'ten bağımsız iş kuralları (saf PHP, veritabanısız test edilir)
-  Support/       Money (kuruş), Quantity (milli-birim), TrNumber/TrDate (dağınık Türkçe sayı ve tarih), TaxId (VKN/TCKN)
-  Sales/         InvoiceCalculator – iskonto, genel iskonto dağıtımı, KDV
-  Receivables/   AgingCalculator – FIFO yaşlandırma
-  Stock/         UnitConverter – torba/ton/kg/palet çevrimi
-  Import/        XlsxReader, CariImportPlanner, ProductImportPlanner – eski Excel'in temizlenmesi
-app/Services/    Veritabanına yazan işlemler; her biri tek transaction
-  SalesService, StockService, RiskService, ReceivablesService, DashboardService,
-  LegacyImportService, ExchangeRateService (TCMB), FxService (EUR), EInvoice/UblTrBuilder, Assistant/*
-app/Support/Permissions.php   Rol → yetki haritası (tek kaynak)
-mobile/          Expo / React Native saha uygulaması
+public/index.php     Tek giriş noktası (front controller); public/ dışındaki hiçbir dosya web'den erişilemez
+src/
+  Core/              Kendi küçük altyapımız (framework yerine, ~900 satır):
+                     Router (route + ara katman: auth, can:yetki, throttle, api), Db (PDO, hazırlanmış ifadeler,
+                     iç içe transaction, işlem kaydı), Session, Auth (oturum + mobil token), Csrf, Validator,
+                     View (sade PHP şablonları, e() ile kaçışlama), RateLimiter, Paginator, Kernel (hata yönetimi)
+  Domain/            İş kuralları; saf PHP, veritabanısız test edilir (Laravel sürümünden DEĞİŞMEDEN taşındı)
+    Support/         Money (kuruş), Quantity (milli-birim), TrNumber/TrDate (dağınık Türkçe sayı ve tarih), TaxId (VKN/TCKN)
+    Sales/           InvoiceCalculator – iskonto, genel iskonto dağıtımı, KDV
+    Receivables/     AgingCalculator – FIFO yaşlandırma
+    Stock/           UnitConverter – torba/ton/kg/palet çevrimi
+    Import/          XlsxReader, CariImportPlanner, ProductImportPlanner – eski Excel'in temizlenmesi
+  Services/          Veritabanına yazan işlemler, her biri tek transaction (açık SQL ile):
+                     SalesService, StockService, RiskService, ReceivablesService, DashboardService,
+                     LegacyImportService, ExchangeRateService (TCMB), FxService (EUR), EInvoice/UblTrBuilder, Assistant/*
+  Controllers/       İstek → doğrulama → servis → yanıt
+  Support/           Permissions (rol → yetki haritası, tek kaynak), Fmt, Company, Seeder
+  routes.php         Tüm adresler ve her birinin yetkisi tek dosyada
+templates/           Sade PHP şablonları
+database/schema.sql  MySQL şeması (tablolar, anahtarlar, yabancı anahtarlar); audit_triggers.sql
+bin/console          setup / import / demo-activity
+mobile/              Expo / React Native saha uygulaması
 ```
+
+**Neden framework'süz de güvenli:** Laravel'in hazır verdiği korumalar burada açıkça yazıldı ve testlerle doğrulandı:
+SQL injection → yalnızca hazırlanmış ifade (`Db::run`, tablo/sütun adları beyaz listeyle); XSS → şablonlarda her çıktı `e()`;
+CSRF → oturuma bağlı token, `hash_equals`; oturum → HttpOnly + SameSite + HTTPS'te Secure, girişte kimlik yenilenir;
+parola → bcrypt, kullanıcı yoksa da hash doğrulanır (zamanlama farkı olmasın); giriş/form/asistan/mobil → istek sınırı;
+mobil token → veritabanında yalnızca SHA-256 özeti; güvenlik başlıkları → CSP, HSTS, X-Frame-Options, nosniff.
 
 ### Temel kararlar
 
@@ -91,10 +111,10 @@ mobile/          Expo / React Native saha uygulaması
 6. **Yaşlandırma:** Tahsilatlar en eski vadeli borçtan düşülür (FIFO). Dilimler: vadesi gelmemiş, 0–30, 31–60, 61–90, 90+ gün (vade tarihine göre).
 7. **Belge numaraları** satır kilitli sayaçla (`SELECT … FOR UPDATE`) üretilir; e-Fatura numarası GİB biçimindedir (`DMR2026000000001`).
 8. **Çift kayıt koruması:** Web ve mobil siparişler cihazda üretilen `client_uuid` ile gelir; aynı sipariş ikinci kez gönderilirse yenisi açılmaz.
-9. **Güvenlik:** Her route `can:` yetkisiyle korunur (menüde gizlemek yetmez, URL elle yazılsa da 403). Satışçı yalnızca kendi carilerini görür. Giriş denemesi sınırı, CSRF, Blade kaçışlama, CSP/HSTS/X-Frame başlıkları. Tüm değişiklikler eski/yeni değerleriyle **değiştirilemez işlem kaydına** (`audit_logs`) yazılır.
+9. **Güvenlik:** Her route `can:` yetkisiyle korunur (`src/routes.php`) (menüde gizlemek yetmez, URL elle yazılsa da 403). Satışçı yalnızca kendi carilerini görür. Giriş denemesi sınırı, CSRF, Blade kaçışlama, CSP/HSTS/X-Frame başlıkları. Tüm değişiklikler eski/yeni değerleriyle **değiştirilemez işlem kaydına** (`audit_logs`) yazılır; veritabanı tetikleyicisi de değiştirme/silmeyi reddeder.
 10. **Döviz (EUR):** Alış faturası ve ödemeler TCMB kuruyla (varsayılan döviz satış, ayarlanabilir) TL'ye çevrilir; tarihli arşiv adresi kullanılır, tatil/hafta sonunda önceki iş gününe düşülür, kurlar önbelleğe alınır. Ödeme, açık döviz borçlarını FIFO kapatır; kur farkı otomatik ayrı satır olarak yazılır.
 11. **e-Fatura:** UBL-TR 1.2 XML, GİB XSD şemasına karşı her CI çalışmasında doğrulanır. İskontolar satır `AllowanceCharge` içindedir. İmza (mali mühür) entegratör tarafından eklenecek şekilde işaretli yer tutucu bırakıldı.
-12. **Yapay zekâ asistanı (salt okunur):** Gemini'ye veritabanı erişimi verilmez; yalnızca beyaz listedeki 9 okuma fonksiyonunu çağırabilir (en borçlu müşteriler, yaşlandırma, satış karşılaştırma, kritik stok, nakit tahmini vb.). Bu fonksiyonlar ayrı bağlantıda `READ ONLY` transaction içinde çalışır. Yalnızca patron kullanır, dakikada 10 istek sınırı vardır.
+12. **Yapay zekâ asistanı (salt okunur):** Gemini'ye veritabanı erişimi verilmez; yalnızca beyaz listedeki 9 okuma fonksiyonunu çağırabilir (en borçlu müşteriler, yaşlandırma, satış karşılaştırma, kritik stok, nakit tahmini vb.). Bu fonksiyonlar ayrı bir veritabanı bağlantısında `READ ONLY` transaction içinde çalışır (MySQL'de silme denemesinin reddedildiği testli). Yalnızca patron kullanır, dakikada 10 istek sınırı vardır.
 13. **Mobil çevrimdışı:** Müşteri ve ürün listesi cihazda önbelleklenir, siparişler kuyruğa yazılır, bağlantı gelince otomatik gönderilir; token güvenli depoda (Secure Store) tutulur.
 
 ---
@@ -133,9 +153,10 @@ Dürüst liste; her biri için ne yapılacağı da yazılı.
 - **e-Fatura gönderimi ve imza:** XML üretiliyor ve şemaya göre doğrulanıyor, ancak mali mühür imzası ve entegratöre (GİB) gönderim yok (brifte gönderim beklenmiyordu). Alıcının e-Fatura mükellefi olup olmadığı sorgulanmıyor; mükellef değilse gerçekte e-Arşiv kesilmeli.
 - **GİB şematron kuralları otomatik çalıştırılmıyor:** XSD doğrulaması CI'da otomatik; şematron kuralları `.sch` dosyasından tek tek okunarak elle kontrol edildi (ortamım dışarıdan indirilen XSLT'yi çalıştırmaya izin vermedi).
 - **TL alış faturası, iade ve iade faturası yok.** Stok girişi açılış, sayım ve depo transferiyle yapılıyor; alış tarafı yalnızca EUR tedarikçi faturası olarak var.
-- **Kullanıcı yönetimi ekranı yok** (`users.manage` yetkisi tanımlı, ekran yapılmadı). Kullanıcılar `demirtas:setup` ile oluşturuluyor. Parola sıfırlama da yok.
+- **Kullanıcı yönetimi ekranı yok** (`users.manage` yetkisi tanımlı, ekran yapılmadı). Kullanıcılar `php bin/console setup` ile oluşturuluyor. Parola sıfırlama da yok.
 - **Ekstre e-postayla gönderilmiyor**, PDF olarak indiriliyor.
 - **Mobil uygulama:** Yalnızca Android, debug anahtarıyla imzalı (Play Store için ayrı keystore gerekir). Mobilde tahsilat girişi yok; sipariş, müşteri bakiyesi ve limit görüntüleme var. Gerçek cihaz testi sınırlı yapıldı.
 - **Meta Pixel kimliği girilmedi:** Kod hazır ve çerez onayından sonra yükleniyor; firma kendi Meta Business hesabının kimliğini `META_PIXEL_ID` olarak girince aktifleşir. GA4 aktif.
 - **Performans:** Bakiye/stok her seferinde hareketlerden hesaplanıyor; bu veri hacminde anlık. Yüz binlerce harekette dönem sonu özet tablosu eklenmeli.
-- **Canlı uygulama kullanılmadığında uykuya geçiyor** (maliyet tercihi); ilk istek birkaç saniye sürebilir.
+- **Framework'süz altyapının sınırları:** Yönlendirici, doğrulayıcı ve şablon katmanı bu projenin ihtiyacı kadar yazıldı (ör. veritabanı göçü (migration) aracı yok; şema `database/schema.sql` ile tek dosyada, değişiklikler `ALTER TABLE` ile elle eklenir).
+- **Barındırma:** Railway deneme planında çalışıyor (değerlendirme süresince yeterli); kalıcı kullanımda ücretli plan veya kendi sunucu gerekir.
