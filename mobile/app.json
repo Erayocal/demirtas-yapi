@@ -30,7 +30,7 @@
       "expo-secure-store"
     ],
     "extra": {
-      "apiUrl": "https://demirtas-yapi-production-56cefb.laravel.cloud"
+      "apiUrl": "https://demirtas-yapi-production.up.railway.app"
     }
   }
 }

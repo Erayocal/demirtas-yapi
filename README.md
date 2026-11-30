@@ -6,11 +6,11 @@
 
 | | |
 |---|---|
-| Canlı sistem | {CANLI}/login |
-| Tanıtım sitesi | {CANLI}/ |
+| Canlı sistem | https://demirtas-yapi-production.up.railway.app/login |
+| Tanıtım sitesi | https://demirtas-yapi-production.up.railway.app/ |
 | Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions derler) |
 | Aktarım raporu | Canlıda **Aktarım Raporu** ekranı → "Excel olarak indir" |
-| Testler | 111 PHPUnit testi (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4) + 11 mobil test (Vitest), her push'ta GitHub Actions |
+| Testler | 112 PHPUnit testi (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4) + 11 mobil test (Vitest), her push'ta GitHub Actions |
 | Yapay zekâ beyanı | [YAPAY_ZEKA_BEYANI.md](YAPAY_ZEKA_BEYANI.md) |
 
 ## Deneme kullanıcıları
@@ -112,7 +112,7 @@ mobil token → veritabanında yalnızca SHA-256 özeti; güvenlik başlıkları
 7. **Belge numaraları** satır kilitli sayaçla (`SELECT … FOR UPDATE`) üretilir; e-Fatura numarası GİB biçimindedir (`DMR2026000000001`).
 8. **Çift kayıt koruması:** Web ve mobil siparişler cihazda üretilen `client_uuid` ile gelir; aynı sipariş ikinci kez gönderilirse yenisi açılmaz.
 9. **Güvenlik:** Her route `can:` yetkisiyle korunur (`src/routes.php`) (menüde gizlemek yetmez, URL elle yazılsa da 403). Satışçı yalnızca kendi carilerini görür. Giriş denemesi sınırı, CSRF, Blade kaçışlama, CSP/HSTS/X-Frame başlıkları. Tüm değişiklikler eski/yeni değerleriyle **değiştirilemez işlem kaydına** (`audit_logs`) yazılır; veritabanı tetikleyicisi de değiştirme/silmeyi reddeder.
-10. **Döviz (EUR):** Alış faturası ve ödemeler TCMB kuruyla (varsayılan döviz satış, ayarlanabilir) TL'ye çevrilir; tarihli arşiv adresi kullanılır, tatil/hafta sonunda önceki iş gününe düşülür, kurlar önbelleğe alınır. Ödeme, açık döviz borçlarını FIFO kapatır; kur farkı otomatik ayrı satır olarak yazılır.
+10. **Döviz (EUR):** Alış faturası ve ödemeler TCMB kuruyla (varsayılan döviz satış, ayarlanabilir) TL'ye çevrilir; tarihli arşiv adresi kullanılır, tatil/hafta sonunda önceki iş gününe düşülür, kurlar önbelleğe alınır. Ödeme, açık döviz borçlarını FIFO kapatır; kur farkı otomatik ayrı satır olarak yazılır. TCMB sitesi bazı yurt dışı sunuculardan erişimi kısıtlayabildiği için (Railway'de görüldü) **Kurlar** ekranında yetkili kullanıcı o günün resmi kurunu elle girebilir (kaynak `MANUEL`, işlem kaydına yazılır); açılış için gereken 31.12.2025 kuru kurulumda sabit olarak eklenir.
 11. **e-Fatura:** UBL-TR 1.2 XML, GİB XSD şemasına karşı her CI çalışmasında doğrulanır. İskontolar satır `AllowanceCharge` içindedir. İmza (mali mühür) entegratör tarafından eklenecek şekilde işaretli yer tutucu bırakıldı.
 12. **Yapay zekâ asistanı (salt okunur):** Gemini'ye veritabanı erişimi verilmez; yalnızca beyaz listedeki 9 okuma fonksiyonunu çağırabilir (en borçlu müşteriler, yaşlandırma, satış karşılaştırma, kritik stok, nakit tahmini vb.). Bu fonksiyonlar ayrı bir veritabanı bağlantısında `READ ONLY` transaction içinde çalışır (MySQL'de silme denemesinin reddedildiği testli). Yalnızca patron kullanır, dakikada 10 istek sınırı vardır.
 13. **Mobil çevrimdışı:** Müşteri ve ürün listesi cihazda önbelleklenir, siparişler kuyruğa yazılır, bağlantı gelince otomatik gönderilir; token güvenli depoda (Secure Store) tutulur.

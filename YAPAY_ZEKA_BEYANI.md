@@ -11,7 +11,7 @@ Projenin büyük kısmını Claude ile birlikte, sohbet ederek ve ona komut çal
 | Framework'süz sürüm | Müşterinin Laravel istememesi üzerine (30.11.2026) uygulamayı saf PHP'ye taşıdı: yönlendirici, PDO katmanı, oturum/CSRF/yetki, şablonlar ve testler | Taşıma kararı ve kapsamı, Railway kurulumu, canlı kontrol |
 | Brif ve Excel analizi | Excel'deki veri sorunlarını (mükerrer VKN, bozuk sayı/tarih biçimleri, %18 KDV, bilimsel gösterime dönmüş barkodlar vb.) çıkardı, plan önerdi | Teknoloji (Laravel + MySQL) ve kapsam kararları, belirsiz noktalarda varsayımların seçimi |
 | Kod | Domain sınıfları, servisler, ekranlar, API, mobil uygulama, testler ve CI dosyalarını yazdı | Gereksinimlere uygunluğu kontrol ettim, canlıda denedim, hataları (ör. canlıda giriş, TCMB hafta sonu kuru, Gemini 503) bildirdim |
-| Test ve doğrulama | 111 PHPUnit + 11 mobil test; UBL XML'ini GİB XSD'sine karşı doğrulama; MySQL ve MariaDB'de çalıştırma | Canlı sistemde rolleri, aktarımı, kur çekmeyi ve asistanı elle denedim |
+| Test ve doğrulama | 112 PHPUnit + 11 mobil test; UBL XML'ini GİB XSD'sine karşı doğrulama; MySQL ve MariaDB'de çalıştırma | Canlı sistemde rolleri, aktarımı, kur çekmeyi ve asistanı elle denedim |
 | Canlıya alma | Laravel Cloud, sonra Railway (Docker) ayarlarını adım adım tarif etti | Hesapları açtım, ortam değişkenlerini (parola, API anahtarı) kendim girdim; gizli bilgiler yapay zekâyla paylaşılmadı |
 | Pazarlama | Rakip ve fiyat araştırması (web araması, kaynaklı), plan, içerik takvimi, tasarımlar, broşür, e-posta metinleri; gerçek ekranlardan tanıtım videosunun otomatik kaydı | Ürün adı (Kalfa), sitenin yeri, GA4 kurulumu, son kontrol |
 | Dokümanlar | README, 36. saat raporu taslağı, sunum notları | Gönderim ve son düzenleme |
