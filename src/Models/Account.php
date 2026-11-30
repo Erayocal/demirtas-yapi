@@ -16,11 +16,12 @@ final class Account
         return Db::one('SELECT * FROM accounts WHERE id = ? AND deleted_at IS NULL', [$id]);
     }
 
-    /** Satışçı yalnızca kendisine atanmış carileri görür (aksi halde 404: varlığı da sızdırılmaz). */
+    /** Satışçı yalnızca kendisine atanmış carileri görür (başkasınınkini açmaya çalışırsa 403). */
     public static function findVisible(int $id, array $user): array
     {
         $a = self::find($id);
-        if (!$a || !self::visibleTo($a, $user)) throw new HttpException(404);
+        if (!$a) throw new HttpException(404);
+        if (!self::visibleTo($a, $user)) throw new HttpException(403);
         return $a;
     }
 

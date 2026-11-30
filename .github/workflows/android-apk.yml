@@ -4,7 +4,7 @@ name: Android APK
 # Çıktı: iş akışı artefaktı + "apk-latest" GitHub sürümünde indirilebilir APK.
 on:
   push:
-    branches: [main]
+    branches: [main, saf-php]
     paths: ['mobile/**', '.github/workflows/android-apk.yml']
   workflow_dispatch:
 

@@ -25,7 +25,7 @@ final class ImportReportExporter
         $book = new Spreadsheet();
         $sum = $book->getActiveSheet()->setTitle('Özet');
         $sum->setCellValue('A1', 'Demirtaş Yapı Market — Eski Kayıt Aktarım Raporu')->getStyle('A1')->getFont()->setBold(true)->setSize(14);
-        $sum->setCellValue('A2', 'Oluşturma: ' . now()->format('d.m.Y H:i') . ' · Kaynak: demirtas_eski_kayitlar.xlsx');
+        $sum->setCellValue('A2', 'Oluşturma: ' . date('d.m.Y H:i') . ' · Kaynak: demirtas_eski_kayitlar.xlsx');
         $row = 4;
         foreach ($summary as $sheet => $counts) {
             $sum->setCellValue("A$row", $sheet)->getStyle("A$row")->getFont()->setBold(true);

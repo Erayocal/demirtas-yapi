@@ -2,41 +2,36 @@
 
 namespace Tests\Feature;
 
+use App\Core\Db;
 use App\Services\LegacyImportService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class LegacyImportTest extends TestCase
 {
-    use RefreshDatabase;
-
     private string $file;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->file = base_path('database/data/demirtas_eski_kayitlar.xlsx');
-        if (!is_file($this->file)) $this->markTestSkipped('Kaynak Excel yok');
-        $this->seed();
+        $this->file = dirname(__DIR__, 2) . '/database/data/demirtas_eski_kayitlar.xlsx';
     }
 
     private function snapshot(): array
     {
         return [
-            'accounts' => DB::table('accounts')->count(),
-            'transactions' => DB::table('account_transactions')->count(),
-            'balance' => (int) DB::table('account_transactions')->sum(DB::raw('debit - credit')),
-            'products' => DB::table('products')->count(),
-            'units' => DB::table('product_units')->count(),
-            'movements' => DB::table('stock_movements')->count(),
-            'stock' => (int) DB::table('stock_movements')->sum('qty'),
+            'accounts' => $this->rows('accounts'),
+            'transactions' => $this->rows('account_transactions'),
+            'balance' => Db::int('SELECT COALESCE(SUM(debit - credit), 0) FROM account_transactions'),
+            'products' => $this->rows('products'),
+            'units' => $this->rows('product_units'),
+            'movements' => $this->rows('stock_movements'),
+            'stock' => Db::int('SELECT COALESCE(SUM(qty), 0) FROM stock_movements'),
         ];
     }
 
     public function test_aktarim_ikinci_calistirmada_kayit_cogaltmaz(): void
     {
-        $svc = app(LegacyImportService::class);
+        $svc = new LegacyImportService();
         $svc->run($this->file, '1.000000');
         $first = $this->snapshot();
         $svc->run($this->file, '1.000000');
@@ -45,22 +40,35 @@ class LegacyImportTest extends TestCase
 
     public function test_aktarim_sonuclari(): void
     {
-        $r = app(LegacyImportService::class)->run($this->file, '1.000000');
+        $r = (new LegacyImportService())->run($this->file, '1.000000');
         $this->assertSame(312, $r['summary']['Cariler']['toplam']);
         $this->assertSame(498, $r['summary']['Ürünler']['toplam']);
-        $this->assertSame(295, DB::table('accounts')->count());           // 17 mükerrer birleşti
-        $this->assertSame(498, DB::table('products')->count());
-        $this->assertSame(0, DB::table('products')->select('code')->groupBy('code')->havingRaw('count(*) > 1')->count());
-        $this->assertSame(0, (int) DB::table('stock_movements')->where('qty', '<', 0)->count());
-
+        $this->assertSame(284, $r['summary']['Cariler']['DÜZELTİLEREK AKTARILDI']);
+        $this->assertSame(17, $r['summary']['Cariler']['BİRLEŞTİRİLDİ']);
+        $this->assertSame(295, $this->rows('accounts'));           // 17 mükerrer birleşti
+        $this->assertSame(498, $this->rows('products'));
+        $this->assertSame(0, Db::int('SELECT COUNT(*) FROM (SELECT code FROM products GROUP BY code HAVING COUNT(*) > 1) x'));
+        $this->assertSame(0, $this->rows('stock_movements', 'qty < 0'));
         // Konkordato notlu cari satışa kapalı
-        $this->assertTrue((bool) DB::table('accounts')->where('code', '120.01.274')->value('sales_blocked'));
+        $this->assertSame(1, (int) Db::value("SELECT sales_blocked FROM accounts WHERE code = '120.01.274'"));
         // Excel'in sildiği sıfır geri geldi
-        $this->assertSame('0371606023', DB::table('accounts')->where('code', '120.01.137')->value('tax_id'));
+        $this->assertSame('0371606023', Db::value("SELECT tax_id FROM accounts WHERE code = '120.01.137'"));
         // KDV dahil fiyat KDV hariçe çevrildi: 33,44 / 1,20 = 27,87
-        $this->assertSame(2787, (int) DB::table('products')->where('code', 'DMR-0004')->value('sale_price'));
+        $this->assertSame(2787, (int) Db::value("SELECT sale_price FROM products WHERE code = 'DMR-0004'"));
         // Demir: temel birim KG, 1 TON = 1000 KG
-        $pid = DB::table('products')->where('code', 'DMR-0001')->value('id');
-        $this->assertSame([1000, 1], array_values((array) DB::table('product_units')->where(['product_id' => $pid, 'unit' => 'TON'])->first(['factor_num', 'factor_den'])));
+        $u = Db::one("SELECT factor_num, factor_den FROM product_units u JOIN products p ON p.id = u.product_id WHERE p.code = 'DMR-0001' AND u.unit = 'TON'");
+        $this->assertSame([1000, 1], [(int) $u['factor_num'], (int) $u['factor_den']]);
+    }
+
+    public function test_kur_bulunamazsa_eur_acilis_yazilmaz_uyari_verilir(): void
+    {
+        // TCMB'ye ulaşılamayan ortam: tahmini kurla yanlış tutar yazmak yerine satır uyarıyla atlanır
+        $svc = new LegacyImportService(new class extends \App\Services\ExchangeRateService {
+            public function rateOn(string $currency, string $date, ?string $type = null): ?string { return null; }
+        });
+        $r = $svc->run($this->file);
+        $this->assertSame(0, $this->rows('account_transactions', "currency = 'EUR'"));
+        $this->assertGreaterThan(0, $this->rows('import_row_results', "warnings LIKE '%EUR kuru bulunamadı%'"));
+        $this->assertSame(312, $r['summary']['Cariler']['toplam']);
     }
 }

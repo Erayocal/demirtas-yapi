@@ -21,7 +21,8 @@ final class Order
     public static function findVisible(int $id, array $user): array
     {
         $o = self::find($id);
-        if (!$o || ($user['role'] === 'satisci' && (int) $o['salesperson_id'] !== (int) $user['id'])) throw new HttpException(404);
+        if (!$o) throw new HttpException(404);
+        if ($user['role'] === 'satisci' && (int) $o['salesperson_id'] !== (int) $user['id']) throw new HttpException(403);
         return $o;
     }
 
