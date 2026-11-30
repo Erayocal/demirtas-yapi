@@ -62,9 +62,10 @@ class ExchangeRateService
     protected function httpGet(string $url): array
     {
         $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 5,
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 15, CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'DemirtasYapi/1.0']);
         $body = curl_exec($ch);
+        if ($body === false) error_log("TCMB bağlantı hatası ($url): " . curl_error($ch));
         $status = $body === false ? 0 : (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         return [$status, (string) $body];
     }
