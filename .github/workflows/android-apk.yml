@@ -22,13 +22,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -47,7 +47,7 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Artefakt
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: demirtas-saha-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
