@@ -40,7 +40,9 @@ final class PaymentController
         $d['amount'] = str_replace(',', '.', $d['amount']);
         $account = Account::find($d['account_id']) ?? throw new ValidationException(['account_id' => 'Cari bulunamadı.']);
         $p = (new SalesService())->receivePayment($account, $d, Auth::user());
-        return Response::redirect(route('accounts.show', $p['account_id']))->with('ok', "Tahsilat {$p['number']} kaydedildi.");
+        $bal = Account::balance((int) $account['id']);
+        $note = $bal < 0 ? ' Cari ' . \App\Support\Fmt::tl(-$bal) . ' TL avans (alacak) bakiyesine geçti; sonraki faturalardan düşülecek.' : '';
+        return Response::redirect(route('accounts.show', $p['account_id']))->with('ok', "Tahsilat {$p['number']} kaydedildi." . $note);
     }
 
     public function cheques(Request $r): Response

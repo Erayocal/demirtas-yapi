@@ -1,4 +1,5 @@
-<?php $title = 'Ürünler & Stok'; ?>
+<?php $title = 'Ürünler & Stok';
+if (can('products.manage')) { ob_start(); ?><a class="btn-primary" href="<?= e(route('products.create')) ?>">Yeni ürün</a><?php $actions = ob_get_clean(); } ?>
 <form class="card p-3 mb-4 flex flex-wrap gap-2">
     <input name="q" value="<?= e($q) ?>" placeholder="Ürün adı, kod veya barkod" class="input max-w-xs">
     <select name="kategori" class="input w-auto"><option value="">Tüm kategoriler</option><?php foreach ($categories as $c): ?><option <?= $cat === $c ? 'selected' : '' ?>><?= e($c) ?></option><?php endforeach; ?></select>

@@ -8,9 +8,10 @@
 |---|---|
 | Canlı sistem | https://demirtas-yapi-production.up.railway.app/login |
 | Tanıtım sitesi | https://demirtas-yapi-production.up.railway.app/ |
+| Değerlendirme sonrası düzeltmeler | [DUZELTMELER.md](DUZELTMELER.md) (17.12.2026) |
 | Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions derler) |
 | Aktarım raporu | Canlıda **Aktarım Raporu** ekranı → "Excel olarak indir" |
-| Testler | 112 PHPUnit testi (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4) + 11 mobil test (Vitest), her push'ta GitHub Actions |
+| Testler | 166 PHPUnit testi, 1.610 doğrulama (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4; her ekran × her rol taraması ve her form adresine bozuk girdi testi dahil) + 13 mobil test (Vitest), her push'ta GitHub Actions |
 | Yapay zekâ beyanı | [YAPAY_ZEKA_BEYANI.md](YAPAY_ZEKA_BEYANI.md) |
 
 ## Deneme kullanıcıları
@@ -52,6 +53,9 @@ php -S 127.0.0.1:8000 -t public public/index.php
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Yapay zekâ asistanı (Google Gemini). Anahtar yoksa asistan kibar bir hata verir, gerisi çalışır |
 | `ASSISTANT_DB_USERNAME`, `ASSISTANT_DB_PASSWORD` | İsteğe bağlı: asistan için yalnızca SELECT yetkili veritabanı kullanıcısı |
 | `FX_RATE_TYPE` | TCMB kur tipi: `selling` (döviz satış, varsayılan) veya `buying` |
+| `MAX_DISCOUNT_SATISCI`, `MAX_DISCOUNT_MUHASEBE` | Onaysız verilebilecek toplam indirim % (varsayılan 10 / 20); aşan sipariş patron onayına düşer |
+| `SESSION_IDLE_MINUTES` | Boşta kalan oturumun kapanma süresi (varsayılan 120 dk) |
+| `DEMO_USERS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Gerçek müşteri kurulumunda `DEMO_USERS=0`: demo kullanıcıları oluşmaz, yalnızca ilk patron (`ADMIN_*`) açılır. Kurulum var olan kullanıcının parolasını asla ezmez |
 | `GA4_MEASUREMENT_ID`, `META_PIXEL_ID` | Tanıtım sitesi ölçümü (boşsa yüklenmez) |
 
 **Eski verinin aktarımı (tekrar çalıştırılabilir):**
@@ -107,7 +111,9 @@ mobil token → veritabanında yalnızca SHA-256 özeti; güvenlik başlıkları
 2. **Bakiye ve stok hiçbir yerde saklanmaz, her zaman hareketlerin toplamıdır.** Cari bakiye = `account_transactions` toplamı, stok = `stock_movements` toplamı. Bakiye ile hareketler çelişemez; geçmiş tarihli bakiye/stok sorgusu bedavadır.
 3. **Fatura hesabı:** brüt → satır iskontosu → satır net → genel iskonto (KDV'den önce, satırlara net tutarları oranında, kuruşlar en büyük kalan yöntemiyle dağıtılır) → matrah → KDV (satır bazında yuvarlanır, oran bazında toplanır). Kısmi faturalarda KDV her faturada kendi matrahından hesaplanır; bu yüzden fatura toplamları sipariş tahmininden kuruş farklı olabilir (VUK'a uygun, testli).
 4. **Belge akışı:** Sipariş → (risk kontrolü / patron onayı) → İrsaliye (**stok burada düşer**) → Fatura (**cari burada borçlanır**, vade = fatura tarihi + cari vade günü) → Tahsilat (nakit, havale, kart, çek). "Kalanı sevk et + faturala" kalan miktarı önce irsaliyeler, sonra faturalar; stok iki kez düşmez. Negatif stoka sevk edilemez.
-5. **Risk** = bakiye + portföydeki tahsil edilmemiş çekler + onaylı açık siparişlerin kalan tutarı. Limiti aşan sipariş ve peşin çalışılan carinin siparişi patron onayına düşer; konkordatodaki cariye satış tamamen kapalıdır.
+5. **Risk** = bakiye + portföydeki tahsil edilmemiş çekler + onaylı siparişlerin sevk edilmemiş kısmı + sevk edilip henüz faturalanmamış kısım (kalan oran satır tutarına göre ağırlıklanır). Limiti aşan sipariş ve peşin çalışılan carinin siparişi patron onayına düşer; konkordatodaki cariye satış tamamen kapalıdır.
+5a. **Fiyat ve iskonto kuralları:** İskonto (satır ve genel) en fazla %99,99; fiyat sıfır olamaz; sipariş ve her satırın matrahı sıfırdan büyük olmalı (bedelsiz satış yapılamaz). Liste fiyatına göre toplam indirim (satır + genel iskonto + elle düşürülen fiyat) satışçıda %10'u (`MAX_DISCOUNT_SATISCI`), muhasebede %20'yi (`MAX_DISCOUNT_MUHASEBE`) aşarsa veya bir satır maliyetin altına inerse sipariş **patron onayına düşer**. Torba, adet gibi bölünemeyen birimlerde kesirli miktar (ve yarım torbaya denk gelen kg) girilemez.
+5b. **İptal ve iade:** Siparişin sevk edilmemiş kısmı gerekçeyle iptal edilir (riskten düşer). Faturalı satışın iadesi ayrı iade belgesiyle yapılır: miktar faturadaki kalanı aşamaz, tutar orijinal satırdan oransal alınır (tam iade faturayı kuruşu kuruşuna sıfırlar), mal seçilen depoya geri girer, cari alacaklanır; panel ve kârlılık net satışı gösterir.
 6. **Yaşlandırma:** Tahsilatlar en eski vadeli borçtan düşülür (FIFO). Dilimler: vadesi gelmemiş, 0–30, 31–60, 61–90, 90+ gün (vade tarihine göre).
 7. **Belge numaraları** satır kilitli sayaçla (`SELECT … FOR UPDATE`) üretilir; e-Fatura numarası GİB biçimindedir (`DMR2026000000001`).
 8. **Çift kayıt koruması:** Web ve mobil siparişler cihazda üretilen `client_uuid` ile gelir; aynı sipariş ikinci kez gönderilirse yenisi açılmaz.
@@ -152,8 +158,8 @@ Dürüst liste; her biri için ne yapılacağı da yazılı.
 
 - **e-Fatura gönderimi ve imza:** XML üretiliyor ve şemaya göre doğrulanıyor, ancak mali mühür imzası ve entegratöre (GİB) gönderim yok (brifte gönderim beklenmiyordu). Alıcının e-Fatura mükellefi olup olmadığı sorgulanmıyor; mükellef değilse gerçekte e-Arşiv kesilmeli.
 - **GİB şematron kuralları otomatik çalıştırılmıyor:** XSD doğrulaması CI'da otomatik; şematron kuralları `.sch` dosyasından tek tek okunarak elle kontrol edildi (ortamım dışarıdan indirilen XSLT'yi çalıştırmaya izin vermedi).
-- **TL alış faturası, iade ve iade faturası yok.** Stok girişi açılış, sayım ve depo transferiyle yapılıyor; alış tarafı yalnızca EUR tedarikçi faturası olarak var.
-- **Kullanıcı yönetimi ekranı yok** (`users.manage` yetkisi tanımlı, ekran yapılmadı). Kullanıcılar `php bin/console setup` ile oluşturuluyor. Parola sıfırlama da yok.
+- **TL alış faturası (tedarikçi cari hesabı) yok.** Mal kabul ekranı stoğu artırır ve maliyeti günceller ama tedarikçi carisine TL borç yazmaz; alış faturası cari kaydı yalnızca EUR tedarikçi için var. İade belgesinin e-Fatura (İADE tipi) XML'i üretilmiyor.
+- **Parola sıfırlama e-postası yok:** Patron, Kullanıcılar ekranından yeni parola belirler; kullanıcı kendi parolasını değiştirebilir.
 - **Ekstre e-postayla gönderilmiyor**, PDF olarak indiriliyor.
 - **Mobil uygulama:** Yalnızca Android, debug anahtarıyla imzalı (Play Store için ayrı keystore gerekir). Mobilde tahsilat girişi yok; sipariş, müşteri bakiyesi ve limit görüntüleme var. Gerçek cihaz testi sınırlı yapıldı.
 - **Meta Pixel kimliği girilmedi:** Kod hazır ve çerez onayından sonra yükleniyor; firma kendi Meta Business hesabının kimliğini `META_PIXEL_ID` olarak girince aktifleşir. GA4 aktif.

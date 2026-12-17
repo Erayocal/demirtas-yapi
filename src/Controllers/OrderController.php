@@ -69,8 +69,15 @@ final class OrderController
             ? ['type' => $d['general_discount_type'], 'value' => str_replace(',', '.', (string) $d['general_discount_value'])] : null;
         $order = (new SalesService())->createOrder($account, $lines, Auth::user(), $d['warehouse_id'], $general, $d['client_uuid'], 'web', $d['note']);
         $pending = $order['status'] === 'pending_approval';
-        return Response::redirect(route('orders.show', $order))->with($pending ? 'error' : 'ok',
-            $pending ? 'Sipariş patron onayına düştü: ' . $order['approval_reason'] : 'Sipariş oluşturuldu.');
+        // Stok sipariş anında ayrılmaz (sevkte düşer); yetersizse kullanıcı bilgilendirilir
+        $short = [];
+        foreach (Order::lines((int) $order['id']) as $l) {
+            $have = Product::stock((int) $l['product_id'], (int) $order['warehouse_id']);
+            if ($have < (int) $l['base_qty']) $short[] = "{$l['product_code']} (depoda " . \App\Domain\Support\Quantity::fromMilli(max(0, $have)) . " {$l['product_unit']})";
+        }
+        $msg = $pending ? 'Sipariş patron onayına düştü: ' . $order['approval_reason'] : 'Sipariş oluşturuldu.';
+        if ($short) $msg .= ' Dikkat, stok yetersiz: ' . implode(', ', $short) . '. Sevk ancak stok girince yapılabilir.';
+        return Response::redirect(route('orders.show', $order))->with($pending || $short ? 'error' : 'ok', $msg);
     }
 
     /** Web formu ve mobil API için ortak satır doğrulaması */
@@ -86,11 +93,11 @@ final class OrderController
             $unit = trim((string) ($l['unit'] ?? ''));
             if ($unit === '' || mb_strlen($unit) > 10) throw new ValidationException(["lines.$i.unit" => "$n. satır: birim zorunlu."]);
             $qty = str_replace(',', '.', trim((string) ($l['qty'] ?? '')));
-            if (!preg_match('/^\d+(\.\d{1,3})?$/', $qty) || (float) $qty <= 0) throw new ValidationException(["lines.$i.qty" => "$n. satır: miktar geçersiz."]);
+            if (!preg_match('/^\d{1,7}(\.\d{1,3})?$/', $qty) || (float) $qty <= 0) throw new ValidationException(["lines.$i.qty" => "$n. satır: miktar geçersiz."]);
             $price = trim((string) ($l['unit_price'] ?? ''));
-            if ($price !== '' && !preg_match('/^\d+([.,]\d{1,2})?$/', $price)) throw new ValidationException(["lines.$i.unit_price" => "$n. satır: fiyat geçersiz."]);
+            if ($price !== '' && (!preg_match('/^\d{1,8}([.,]\d{1,2})?$/', $price) || (float) str_replace(',', '.', $price) <= 0)) throw new ValidationException(["lines.$i.unit_price" => "$n. satır: fiyat geçersiz (sıfırdan büyük olmalı)."]);
             $disc = str_replace(',', '.', trim((string) ($l['discount_pct'] ?? '')));
-            if ($disc !== '' && (!is_numeric($disc) || $disc < 0 || $disc > 100)) throw new ValidationException(["lines.$i.discount_pct" => "$n. satır: iskonto 0–100 olmalı."]);
+            if ($disc !== '' && (!preg_match('/^\d{1,2}(\.\d{1,2})?$/', $disc))) throw new ValidationException(["lines.$i.discount_pct" => "$n. satır: iskonto %0 ile %99,99 arasında olmalı (%100 iskonto = bedelsiz satış, yapılamaz)."]);
             $out[] = ['product_id' => $pid, 'unit' => $unit, 'qty' => $qty, 'unit_price' => $price === '' ? null : $price, 'discount_pct' => $disc === '' ? 0 : $disc];
         }
         return $out;
@@ -125,6 +132,13 @@ final class OrderController
         $ok = $r->input('karar') === 'onay';
         (new SalesService())->approve($order, Auth::user(), $ok);
         return Response::back()->with('ok', $ok ? 'Sipariş onaylandı.' : 'Sipariş reddedildi.');
+    }
+
+    public function cancel(Request $r): Response
+    {
+        $order = Order::find((int) $r->param('id')) ?? throw new \App\Core\HttpException(404);
+        $o = (new SalesService())->cancel($order, Auth::user(), (string) $r->input('gerekce', ''));
+        return Response::back()->with('ok', $o['status'] === 'closed' ? 'Siparişin sevk edilmemiş kısmı iptal edildi.' : 'Sipariş iptal edildi.');
     }
 
     public function dispatch(Request $r): Response

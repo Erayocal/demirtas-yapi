@@ -6,7 +6,7 @@ import {
   ActivityIndicator, Alert, FlatList, Platform, Pressable, ScrollView, StatusBar as RNStatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { api, ApiError, sendOrder, tokenStore, type Customer, type SyncData } from './src/api';
-import { parsePct, parseQty, qtyText, searchKey, tl, totals, unitPrice, type Line, type Product } from './src/money';
+import { effectiveDiscountBp, parsePct, parseQty, qtyText, searchKey, tl, totals, unitPrice, wholeUnitError, type Line, type Product } from './src/money';
 import { enqueue, flush, type QueuedOrder } from './src/queue';
 import { cache, queueStore } from './src/storage';
 
@@ -229,14 +229,18 @@ function NewOrder({ c, data, queue, onCancel, onSaved }: { c: Customer; data: Sy
     return data.products.filter((p) => searchKey(`${p.code} ${p.name} ${p.category}`).includes(k)).slice(0, 15);
   }, [search, data]);
 
-  const parsed = lines.map((l) => ({ l, qty: parseQty(l.qty), bp: parsePct(l.disc) }));
-  const valid = lines.length > 0 && parsed.every((x) => x.qty !== null && x.qty > 0 && x.bp !== null);
+  const parsed = lines.map((l) => {
+    const qty = parseQty(l.qty);
+    return { l, qty, bp: parsePct(l.disc), err: qty ? wholeUnitError(l.product, l.unit, qty) : null };
+  });
+  const valid = lines.length > 0 && parsed.every((x) => x.qty !== null && x.qty > 0 && x.bp !== null && !x.err);
   const genBp = parsePct(general);
   const t = valid && genBp !== null
     ? totals(parsed.map((x) => ({ product: x.l.product, unit: x.l.unit, qty: x.qty!, discountBp: x.bp! } as Line)), genBp ? { type: 'pct', value: genBp } : undefined)
     : null;
   const pend = queue.filter((o) => o.account_id === c.id && o.state === 'pending').reduce((a, o) => a + o.preview_total, 0);
   const overLimit = t && !c.risk_unlimited && c.exposure + pend + t.total > (c.risk_limit ?? 0);
+  const overDiscount = t && effectiveDiscountBp(parsed.map((x) => ({ product: x.l.product, unit: x.l.unit, qty: x.qty!, discountBp: x.bp! })), t) > 1000;
 
   const save = () => {
     if (!t) return;
@@ -274,6 +278,8 @@ function NewOrder({ c, data, queue, onCancel, onSaved }: { c: Customer; data: Sy
               <TextInput style={[s.input, { flex: 1 }]} placeholder="İsk. %" keyboardType="decimal-pad" value={l.disc} onChangeText={(v) => upd({ disc: v })} />
             </View>
             <Text style={s.muted}>Liste fiyatı: {tl(unitPrice(l.product, l.unit))} ₺ / {l.unit} · KDV %{l.product.vat}</Text>
+            {parsed[i]?.err ? <Text style={[s.muted, { color: '#b91c1c' }]}>{parsed[i].err}</Text> : null}
+            {l.disc !== '' && parsePct(l.disc) === null ? <Text style={[s.muted, { color: '#b91c1c' }]}>İskonto %0 ile %99,99 arasında olmalı</Text> : null}
           </View>
         );
       })}
@@ -291,6 +297,7 @@ function NewOrder({ c, data, queue, onCancel, onSaved }: { c: Customer; data: Sy
               <KV k="Genel toplam" v={`${tl(t.total)} ₺`} bold />
               <Text style={[s.muted, { marginTop: 4 }]}>Ön izleme; kesin tutar sunucuda hesaplanır.</Text>
               {overLimit && <Text style={[s.muted, { color: '#b45309', marginTop: 4 }]}>Bu sipariş risk limitini aşıyor: patron onayına düşecek.</Text>}
+              {overDiscount && <Text style={[s.muted, { color: '#b45309', marginTop: 4 }]}>Toplam indirim %10'u aşıyor: patron onayına düşecek.</Text>}
             </View>
           ) : <Text style={[s.muted, { marginTop: 8 }]}>Miktarları girin (ör. 12 veya 12,5).</Text>}
           <Btn label="Siparişi kaydet" onPress={save} disabled={!t} />

@@ -47,7 +47,7 @@ class SalesFlowTest extends TestCase
         // 100 torba, %5 satır iskontosu, %10 genel iskonto
         $order = $this->sales->createOrder($this->musteri, [
             ['product_id' => $this->cimento['id'], 'qty' => 100, 'discount_pct' => 5],
-        ], $this->emre, $this->merkez, ['type' => 'pct', 'value' => 10]);
+        ], $this->user('muhasebe'), $this->merkez, ['type' => 'pct', 'value' => 10]);   // toplam indirim %14,5 < muhasebe sınırı %20
         // 100×300 = 30.000; -%5 = 28.500; -%10 = 25.650; KDV 5.130; toplam 30.780
         $this->assertSame(30_780_00, (int) $order['total']);
         $this->assertSame('approved', $order['status']);

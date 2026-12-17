@@ -68,16 +68,18 @@ function route(string $name, mixed $param = null, array $query = []): string
         'accounts.edit' => '/cariler/{}/duzenle', 'accounts.update' => '/cariler/{}', 'accounts.statement' => '/cariler/{}/ekstre.pdf',
         'reports.aging' => '/raporlar/yaslandirma',
         'products.index' => '/urunler', 'products.show' => '/urunler/{}', 'stock.critical' => '/stok/kritik',
-        'products.transfer' => '/urunler/{}/transfer', 'products.count' => '/urunler/{}/sayim',
+        'products.create' => '/urunler/yeni', 'products.store' => '/urunler', 'products.edit' => '/urunler/{}/duzenle',
+        'products.update' => '/urunler/{}', 'products.receive' => '/urunler/{}/mal-kabul', 'products.transfer' => '/urunler/{}/transfer', 'products.count' => '/urunler/{}/sayim',
         'orders.index' => '/siparisler', 'orders.show' => '/siparisler/{}', 'orders.create' => '/siparisler/yeni', 'orders.store' => '/siparisler',
         'orders.approvals' => '/onaylar', 'orders.approve' => '/siparisler/{}/onay', 'orders.dispatch' => '/siparisler/{}/sevk',
         'orders.invoice' => '/siparisler/{}/fatura',
         'invoices.index' => '/faturalar', 'invoices.show' => '/faturalar/{}', 'invoices.ubl' => '/faturalar/{}/ubl.xml',
-        'fx.purchase' => '/cariler/{}/doviz-fatura', 'fx.payment' => '/cariler/{}/doviz-odeme', 'fx.rates' => '/kurlar', 'fx.manual' => '/kurlar/manuel',
+        'fx.purchase' => '/cariler/{}/doviz-fatura', 'fx.payment' => '/cariler/{}/doviz-odeme', 'orders.cancel' => '/siparisler/{}/iptal', 'fx.rates' => '/kurlar', 'fx.manual' => '/kurlar/manuel',
         'payments.create' => '/tahsilat/yeni', 'payments.store' => '/tahsilat', 'cheques.index' => '/cekler', 'cheques.settle' => '/cekler/{}',
         'import.index' => '/aktarim-raporu', 'import.download' => '/aktarim-raporu.xlsx',
         'assistant.index' => '/asistan', 'assistant.ask' => '/asistan', 'assistant.clear' => '/asistan/temizle',
-        'audit.index' => '/islem-kaydi',
+        'invoices.return' => '/faturalar/{}/iade', 'audit.index' => '/islem-kaydi', 'users.index' => '/kullanicilar', 'users.create' => '/kullanicilar/yeni', 'users.store' => '/kullanicilar',
+        'users.edit' => '/kullanicilar/{}/duzenle', 'users.update' => '/kullanicilar/{}', 'password.edit' => '/parola', 'password.update' => '/parola',
     ];
     $path = $map[$name] ?? throw new \InvalidArgumentException("Bilinmeyen route: $name");
     if (str_contains($path, '{}')) {

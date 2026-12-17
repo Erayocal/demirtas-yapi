@@ -1,5 +1,6 @@
 <?php
 $title = $product['code'] . ' · ' . $product['name'];
+if (can('products.manage')) { ob_start(); ?><a class="btn-ghost" href="<?= e(route('products.edit', $product)) ?>">Düzenle</a><?php $actions = ob_get_clean(); }
 $typeLabels = ['opening' => 'Açılış', 'sale' => 'Satış (irsaliye)', 'transfer_in' => 'Transfer giriş', 'transfer_out' => 'Transfer çıkış', 'count_adjustment' => 'Sayım farkı', 'purchase' => 'Alış', 'return' => 'İade'];
 $num = fn ($v) => $v === null ? null : (int) $v;
 ?>
@@ -25,6 +26,17 @@ $num = fn ($v) => $v === null ? null : (int) $v;
     </dl></div>
     <?php if (can('stock.move')): ?>
     <div class="space-y-4">
+        <form method="POST" action="<?= e(route('products.receive', $product)) ?>" class="card card-b space-y-2"><?= csrf_field() ?>
+            <div class="font-semibold">Mal kabul <span class="text-xs font-normal text-stone-500">(tedarikçiden gelen ürün)</span></div>
+            <div class="grid grid-cols-2 gap-2">
+                <select name="warehouse_id" class="input"><?php foreach ($warehouses as $w): ?><option value="<?= e($w['id']) ?>"><?= e($w['code']) ?></option><?php endforeach; ?></select>
+                <input name="document_no" class="input" placeholder="İrsaliye / fatura no" required maxlength="50">
+                <input name="qty" class="input" placeholder="Miktar" inputmode="decimal" required>
+                <select name="unit" class="input"><?php foreach (array_merge([$product['unit']], array_keys($units)) as $u): ?><option><?= e($u) ?></option><?php endforeach; ?></select>
+                <input name="unit_cost" class="input col-span-2" placeholder="Birim alış fiyatı (isteğe bağlı, maliyeti günceller)" inputmode="decimal">
+            </div>
+            <button class="btn-ok">Stoka al</button>
+        </form>
         <form method="POST" action="<?= e(route('products.transfer', $product)) ?>" class="card card-b space-y-2"><?= csrf_field() ?>
             <div class="font-semibold">Depolar arası transfer</div>
             <div class="grid grid-cols-2 gap-2">

@@ -51,30 +51,64 @@ final class SalesService
 
         return Db::transaction(function () use ($account, $lines, $by, $warehouseId, $generalDiscount, $clientUuid, $source, $note) {
             $prepared = [];
+            $meta = [];
             foreach ($lines as $l) {
                 $product = Product::find((int) $l['product_id']) ?? throw new SalesException('Ürün bulunamadı');
-                $unit = strtoupper((string) ($l['unit'] ?? $product['unit']));
+                if (!$product['is_active']) throw new SalesException("{$product['code']}: ürün satışa kapalı");
+                $unit = mb_strtoupper((string) ($l['unit'] ?? $product['unit']));
+                if (!in_array($unit, Product::sellableUnits($product), true)) {
+                    throw new SalesException("{$product['code']}: '$unit' bu ürünün birimi değil (" . implode(', ', Product::sellableUnits($product)) . ')');
+                }
                 $conv = Product::converter($product);
                 $qty = Quantity::toMilli($l['qty']);
                 if ($qty <= 0) throw new SalesException("{$product['code']}: miktar pozitif olmalı");
+                if ($qty > Product::MAX_QTY_MILLI) throw new SalesException("{$product['code']}: miktar çok büyük");
                 $base = $conv->convert($qty, $unit, $product['unit']);
+                if ($base <= 0) throw new SalesException("{$product['code']}: miktar temel birimde sıfıra yuvarlanıyor");
+                Product::assertWholeQuantity($product, $unit, $qty, $base);
 
+                $listPrice = $product['sale_price'] === null ? null : $this->priceForUnit($product, $unit);
                 if (isset($l['unit_price']) && $l['unit_price'] !== '' && $l['unit_price'] !== null && $by['role'] !== 'satisci') {
                     $price = Money::toKurus($l['unit_price']);
                 } else {
-                    if ($product['sale_price'] === null) throw new SalesException("{$product['code']} ürününün satış fiyatı tanımlı değil");
+                    if ($listPrice === null) throw new SalesException("{$product['code']} ürününün satış fiyatı tanımlı değil");
                     // Liste fiyatı temel birim başınadır; girilen birime çevrilir (1 TON = 1000 × kg fiyatı)
-                    $price = $this->priceForUnit($product, $unit);
+                    $price = $listPrice;
                 }
+                if ($price <= 0) throw new SalesException("{$product['code']}: birim fiyat sıfır olamaz (bedelsiz satış yapılamaz)");
+                if ($price > Product::MAX_PRICE_KURUS) throw new SalesException("{$product['code']}: birim fiyat çok büyük");
+                $bp = InvoiceCalculator::pctToBasisPoints($l['discount_pct'] ?? 0);
+                if ($bp < 0 || $bp >= 10000) throw new SalesException("{$product['code']}: satır iskontosu %0 ile %99,99 arasında olmalı");
                 $prepared[] = [
                     'product_id' => (int) $product['id'], 'unit' => $unit, 'qty' => $qty, 'base_qty' => $base,
-                    'unit_price' => $price, 'discount_bp' => InvoiceCalculator::pctToBasisPoints($l['discount_pct'] ?? 0),
-                    'vat_rate' => (int) $product['vat_rate'],
+                    'unit_price' => $price, 'discount_bp' => $bp, 'vat_rate' => (int) $product['vat_rate'],
                 ];
+                $meta[] = ['product' => $product, 'list_price' => $listPrice ?? $price,
+                    'cost' => $product['cost_price'] === null ? null : $this->costForUnit($product, $unit)];
+            }
+            if ($generalDiscount !== null) {
+                $gv = (float) str_replace(',', '.', (string) $generalDiscount['value']);
+                if ($gv < 0 || ($generalDiscount['type'] === 'pct' && $gv >= 100)) {
+                    throw new SalesException('Genel iskonto %0 ile %99,99 arasında olmalı');
+                }
             }
 
-            $totals = $this->totalsFor($prepared, $generalDiscount);
-            $reason = $this->risk->approvalReason($account, $totals->grandTotal());
+            try {
+                $totals = $this->totalsFor($prepared, $generalDiscount);
+            } catch (\InvalidArgumentException $e) {
+                throw new SalesException('Genel iskonto satır toplamından büyük olamaz');
+            }
+            if ($totals->taxBase() <= 0 || $totals->grandTotal() <= 0) {
+                throw new SalesException('Sipariş tutarı sıfır olamaz: iskontolar fiyatın tamamını sıfırlıyor (bedelsiz satış yapılamaz)');
+            }
+            foreach (array_values($totals->lines) as $i => $t) {
+                if ($t->taxBase <= 0) throw new SalesException("{$meta[$i]['product']['code']}: iskonto sonrası satır tutarı sıfır olamaz");
+            }
+            $reasons = array_filter([
+                $this->risk->approvalReason($account, $totals->grandTotal()),
+                ...($by['role'] === 'patron' ? [] : $this->pricingReasons($prepared, $meta, $totals, $by['role'])),
+            ]);
+            $reason = $reasons ? mb_substr(implode(' · ', $reasons), 0, 255) : null;
 
             $id = Db::insert('orders', [
                 'number' => DocumentNumber::formatted('order', 'SIP', (int) substr(Db::today(), 0, 4)),
@@ -95,11 +129,38 @@ final class SalesService
     public function approve(array $order, array $by, bool $approve = true): array
     {
         if ($order['status'] !== 'pending_approval') throw new SalesException('Sipariş onay beklemiyor');
+        if ($approve) {
+            $account = Db::find('accounts', (int) $order['account_id']);
+            if (!$account['is_active'] || $account['sales_blocked']) throw new SalesException('Cari pasif veya satışa bloke; sipariş onaylanamaz');
+        }
         $order = Db::update('orders', (int) $order['id'], [
             'status' => $approve ? 'approved' : 'rejected', 'approved_by' => (int) $by['id'], 'approved_at' => Db::now(),
         ]);
         Audit::record($approve ? 'approved' : 'rejected', 'orders', (int) $order['id'], null, ['sipariş' => $order['number']]);
         return $order;
+    }
+
+    /**
+     * Siparişin sevk edilmemiş kısmını iptal eder. Hiç sevk yoksa sipariş "İptal", kısmi sevk varsa "Kapatıldı":
+     * sevk edilen kısım (ve faturası) olduğu gibi kalır; kalan miktar riskten ve sevk listesinden düşer.
+     */
+    public function cancel(array $order, array $by, string $reason): array
+    {
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 3) throw new SalesException('İptal gerekçesi yazın');
+        return Db::transaction(function () use ($order, $by, $reason) {
+            $order = Order::find((int) $order['id'], true);
+            if (!in_array($order['status'], ['pending_approval', 'approved', 'partially_shipped'], true)) {
+                throw new SalesException('Bu sipariş iptal edilemez (durum: ' . (Order::STATUSES[$order['status']] ?? $order['status']) . ')');
+            }
+            $shipped = Db::int('SELECT COALESCE(SUM(shipped_base_qty), 0) FROM order_lines WHERE order_id = ?', [(int) $order['id']]);
+            $status = $shipped > 0 ? 'closed' : 'cancelled';
+            $updated = Db::update('orders', (int) $order['id'], [
+                'status' => $status, 'note' => trim(($order['note'] ?? '') . "\n[İptal: $reason — {$by['name']}, " . Db::today() . ']'),
+            ]);
+            Audit::record('cancelled', 'orders', (int) $order['id'], ['durum' => $order['status']], ['durum' => $status, 'gerekçe' => $reason]);
+            return $updated;
+        });
     }
 
     /**
@@ -111,6 +172,7 @@ final class SalesService
             throw new SalesException('Sipariş sevke uygun değil (durum: ' . (Order::STATUSES[$order['status']] ?? $order['status']) . ')');
         }
         $warehouseId ??= (int) $order['warehouse_id'];
+        if (!Db::one('SELECT id FROM warehouses WHERE id = ?', [$warehouseId])) throw new SalesException('Depo bulunamadı');
 
         return Db::transaction(function () use ($order, $quantities, $by, $warehouseId) {
             $order = Order::find((int) $order['id'], true);       // aynı siparişin eşzamanlı sevkine karşı satır kilidi
@@ -125,8 +187,13 @@ final class SalesService
                 if ((float) str_replace(',', '.', (string) $qty) <= 0) continue;
                 $line = Db::one('SELECT * FROM order_lines WHERE id = ? AND order_id = ? FOR UPDATE', [(int) $lineId, (int) $order['id']])
                     ?? throw new SalesException('Sipariş satırı bulunamadı');
-                $product = Product::find((int) $line['product_id']);
-                $base = Product::converter($product)->convert(Quantity::toMilli($qty), $line['unit'], $product['unit']);
+                // Farklı siparişlerden aynı ürünün eşzamanlı sevkinde stok iki kez satılmasın: ürün satırı kilitlenir
+                $product = Db::find('products', (int) $line['product_id'], true);
+                $qtyMilli = Quantity::toMilli($qty);
+                $base = Product::converter($product)->convert($qtyMilli, $line['unit'], $product['unit']);
+                // Kalanın tamamı sevk ediliyorsa yuvarlama artığı kalmasın (ör. KG ile girilen torba siparişi)
+                if ($base !== Order::remaining($line)) Product::assertWholeQuantity($product, $line['unit'], $qtyMilli, $base);
+                if ($base <= 0) throw new SalesException("{$product['code']}: sevk miktarı geçersiz");
                 if ($base > Order::remaining($line)) {
                     throw new SalesException("{$product['code']}: sevk miktarı kalan sipariş miktarını aşıyor");
                 }
@@ -221,6 +288,95 @@ final class SalesService
         });
     }
 
+    /**
+     * Satış iadesi (müşteri malı geri getirdi / hatalı fatura düzeltmesi).
+     * Orijinal fatura DEĞİŞMEZ; ayrı bir iade belgesi oluşur:
+     *  - iade edilen miktar, faturalanan miktar − daha önce iade edilenleri aşamaz
+     *  - tutarlar orijinal satırdan ORANSAL alınır (satır + genel iskonto ve KDV dahil); satırın kalanının tamamı
+     *    iade ediliyorsa kalan kuruşların hepsi alınır, böylece tam iade orijinal faturayı kuruşu kuruşuna sıfırlar
+     *  - mal seçilen depoya stok girişi olarak döner (hareket tipi "return")
+     *  - cari, iade toplamı kadar ALACAKLANIR
+     * @param array<int, string|int|float> $quantities invoice_line_id => iade miktarı (fatura satırındaki birimde)
+     */
+    public function returnInvoice(array $invoice, array $quantities, int $warehouseId, array $by, string $reason): array
+    {
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 3) throw new SalesException('İade gerekçesi yazın');
+        if (($invoice['direction'] ?? '') !== 'sales' || $invoice['status'] !== 'issued') throw new SalesException('Yalnızca kesilmiş satış faturası iade alınabilir');
+        if (!Db::one('SELECT id FROM warehouses WHERE id = ?', [$warehouseId])) throw new SalesException('Depo bulunamadı');
+
+        return Db::transaction(function () use ($invoice, $quantities, $warehouseId, $by, $reason) {
+            Db::find('invoices', (int) $invoice['id'], true);            // aynı faturanın eşzamanlı iadesine karşı kilit
+            $date = Db::today();
+            $number = DocumentNumber::formatted('sales_return', 'IAD', (int) substr($date, 0, 4));
+            $rows = [];
+            foreach ($quantities as $lineId => $qty) {
+                $qty = trim(str_replace(',', '.', (string) $qty));
+                if ($qty === '' || (float) $qty <= 0) continue;
+                $line = Db::one('SELECT * FROM invoice_lines WHERE id = ? AND invoice_id = ?', [(int) $lineId, (int) $invoice['id']])
+                    ?? throw new SalesException('Fatura satırı bulunamadı');
+                $product = Db::find('products', (int) $line['product_id'], true);
+                $prev = Db::one('SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(tax_base), 0) AS base, COALESCE(SUM(vat), 0) AS vat,
+                    COALESCE(SUM(gross), 0) AS gross, COALESCE(SUM(line_discount), 0) AS ld, COALESCE(SUM(general_discount_share), 0) AS gd
+                    FROM invoice_lines WHERE return_of_line_id = ?', [(int) $line['id']]);
+                $left = (int) $line['qty'] - (int) $prev['qty'];
+                $rq = Quantity::toMilli($qty);
+                if ($rq > $left) throw new SalesException("{$product['code']}: iade miktarı faturadaki kalan miktarı (" . Quantity::fromMilli($left) . " {$line['unit']}) aşıyor");
+                $base = Product::converter($product)->convert($rq, $line['unit'], $product['unit']);
+                if ($base <= 0) throw new SalesException("{$product['code']}: iade miktarı geçersiz");
+                if ($rq !== $left) Product::assertWholeQuantity($product, $line['unit'], $rq, $base);
+                $full = $rq === $left;
+                $part = fn (string $col, string $prevCol) => $full
+                    ? (int) $line[$col] - (int) $prev[$prevCol]
+                    : Money::divRound((int) $line[$col] * $rq, (int) $line['qty']);
+                $rows[] = ['line' => $line, 'product' => $product, 'qty' => $rq, 'base_qty' => $base,
+                    'gross' => $part('gross', 'gross'), 'line_discount' => $part('line_discount', 'ld'),
+                    'general_discount_share' => $part('general_discount_share', 'gd'), 'tax_base' => $part('tax_base', 'base'), 'vat' => $part('vat', 'vat')];
+            }
+            if (!$rows) throw new SalesException('İade edilecek miktar girilmedi');
+
+            $sum = fn (string $k) => array_sum(array_column($rows, $k));
+            $byRate = [];
+            foreach ($rows as $r) {
+                $rate = (int) $r['line']['vat_rate'];
+                $byRate[$rate] ??= ['base' => 0, 'vat' => 0];
+                $byRate[$rate]['base'] += $r['tax_base'];
+                $byRate[$rate]['vat'] += $r['vat'];
+            }
+            ksort($byRate);
+            $grand = $sum('tax_base') + $sum('vat');
+            $returnId = Db::insert('invoices', [
+                'number' => $number, 'uuid' => uuid4(), 'direction' => 'return', 'account_id' => (int) $invoice['account_id'],
+                'issue_date' => $date, 'due_date' => $date, 'currency' => 'TRY',
+                'gross_total' => $sum('gross'), 'line_discount_total' => $sum('line_discount'), 'general_discount_total' => $sum('general_discount_share'),
+                'tax_base_total' => $sum('tax_base'), 'vat_total' => $sum('vat'), 'grand_total' => $grand,
+                'vat_breakdown' => json_encode($byRate), 'return_of_id' => (int) $invoice['id'], 'return_reason' => mb_substr($reason, 0, 255),
+                'user_id' => (int) $by['id'],
+            ]);
+            foreach ($rows as $r) {
+                $l = $r['line'];
+                Db::insert('invoice_lines', [
+                    'invoice_id' => $returnId, 'product_id' => (int) $l['product_id'], 'unit' => $l['unit'], 'qty' => $r['qty'],
+                    'unit_price' => (int) $l['unit_price'], 'discount_bp' => (int) $l['discount_bp'], 'vat_rate' => (int) $l['vat_rate'],
+                    'gross' => $r['gross'], 'line_discount' => $r['line_discount'], 'general_discount_share' => $r['general_discount_share'],
+                    'tax_base' => $r['tax_base'], 'vat' => $r['vat'], 'unit_cost' => $l['unit_cost'], 'return_of_line_id' => (int) $l['id'],
+                ]);
+                Db::insert('stock_movements', [
+                    'product_id' => (int) $l['product_id'], 'warehouse_id' => $warehouseId, 'qty' => $r['base_qty'], 'type' => 'return',
+                    'moved_at' => Db::now(), 'document_type' => 'return', 'document_id' => $returnId,
+                    'note' => "İade $number ({$invoice['number']})", 'user_id' => (int) $by['id'],
+                ]);
+            }
+            Db::insert('account_transactions', [
+                'account_id' => (int) $invoice['account_id'], 'date' => $date, 'due_date' => $date, 'type' => 'sales_return',
+                'document_type' => 'invoice', 'document_id' => $returnId,
+                'description' => "Satış iadesi $number (fatura {$invoice['number']}): " . mb_substr($reason, 0, 120),
+                'debit' => 0, 'credit' => $grand, 'user_id' => (int) $by['id'],
+            ]);
+            return Db::find('invoices', $returnId);
+        });
+    }
+
     /** Kalan tüm miktarı sevk edip faturalar (irsaliyeli fatura). */
     public function shipAllAndInvoice(array $order, array $by): array
     {
@@ -243,9 +399,22 @@ final class SalesService
     public function receivePayment(array $account, array $data, array $by): array
     {
         if (!array_key_exists($data['method'] ?? '', Payment::METHODS)) throw new SalesException('Geçersiz ödeme türü');
+        if ($account['type'] !== 'customer') throw new SalesException('Tahsilat yalnızca müşteri carisinden alınır (tedarikçiye ödeme ayrı işlemdir)');
+        if ($account['currency'] !== 'TRY') throw new SalesException('Dövizli cariye TL tahsilat girilemez');
         $amount = Money::toKurus($data['amount']);
         if ($amount <= 0) throw new SalesException('Tutar pozitif olmalı');
-        if ($data['method'] === 'cheque' && empty($data['cheque_due_date'])) throw new SalesException('Çek vadesi zorunlu');
+        if ($amount > Product::MAX_PRICE_KURUS) throw new SalesException('Tutar çok büyük, lütfen kontrol edin');
+        $date = $data['date'] ?? Db::today();
+        if ($date > Db::today()) throw new SalesException('Tahsilat tarihi bugünden sonra olamaz');
+        if ($data['method'] === 'cheque') {
+            if (empty($data['cheque_due_date'])) throw new SalesException('Çek vadesi zorunlu');
+            if ($data['cheque_due_date'] < $date) throw new SalesException('Çek vadesi tahsilat tarihinden önce olamaz');
+            if ($data['cheque_due_date'] > date('Y-m-d', strtotime("$date +2 years"))) throw new SalesException('Çek vadesi 2 yıldan uzun olamaz, lütfen kontrol edin');
+            if (!empty($data['cheque_number']) && Db::value("SELECT id FROM payments WHERE method = 'cheque' AND cheque_number = ?
+                    AND COALESCE(cheque_bank, '') = ? AND cheque_status <> 'bounced'", [$data['cheque_number'], (string) ($data['cheque_bank'] ?? '')])) {
+                throw new SalesException("Bu çek ({$data['cheque_bank']} / {$data['cheque_number']}) zaten portföye girilmiş");
+            }
+        }
 
         return Db::transaction(function () use ($account, $data, $amount, $by) {
             $date = $data['date'] ?? Db::today();
@@ -291,6 +460,45 @@ final class SalesService
     }
 
     // ------------------------------------------------------------------
+
+    /** Rol bazında onaysız verilebilecek en yüksek toplam iskonto (baz puan). Patron sınırsız (yine de %100 olamaz). */
+    public static function discountLimitBp(string $role): ?int
+    {
+        return match ($role) {
+            'satisci' => InvoiceCalculator::pctToBasisPoints((string) \App\Core\Config::get('MAX_DISCOUNT_SATISCI', '10')),
+            'muhasebe' => InvoiceCalculator::pctToBasisPoints((string) \App\Core\Config::get('MAX_DISCOUNT_MUHASEBE', '20')),
+            default => null,
+        };
+    }
+
+    /**
+     * Fiyatlama kontrolleri (sipariş kaydedilir ama patron onayına düşer):
+     *  - liste fiyatına göre toplam indirim (satır iskontosu + genel iskonto + elle düşürülen fiyat) rol sınırını aşıyorsa
+     *  - herhangi bir satır, iskontolar düşüldükten sonra maliyetin altına iniyorsa
+     * @return string[]
+     */
+    private function pricingReasons(array $prepared, array $meta, InvoiceTotals $totals, string $role): array
+    {
+        $reasons = [];
+        $listGross = 0;
+        foreach ($prepared as $i => $p) $listGross += Money::divRound($p['qty'] * $meta[$i]['list_price'], Quantity::SCALE);
+        $limit = self::discountLimitBp($role);
+        if ($limit !== null && $listGross > 0) {
+            $effective = Money::divRound(($listGross - $totals->taxBase()) * 10000, $listGross);
+            if ($effective > $limit) {
+                $reasons[] = sprintf('Liste fiyatına göre toplam indirim %%%s, %s sınırı %%%s',
+                    number_format($effective / 100, 2, ',', '.'), \App\Support\Permissions::ROLES[$role] ?? $role, number_format($limit / 100, 2, ',', '.'));
+            }
+        }
+        $below = [];
+        foreach (array_values($totals->lines) as $i => $t) {
+            if ($meta[$i]['cost'] === null) continue;
+            $costTotal = Money::divRound($prepared[$i]['qty'] * $meta[$i]['cost'], Quantity::SCALE);
+            if ($t->taxBase < $costTotal) $below[] = $meta[$i]['product']['code'];
+        }
+        if ($below) $reasons[] = 'Maliyetin altında satış: ' . implode(', ', array_unique($below));
+        return $reasons;
+    }
 
     public function priceForUnit(array $p, string $unit): int
     {

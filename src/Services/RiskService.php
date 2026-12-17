@@ -23,14 +23,35 @@ final class RiskService
         $balance = Account::balance($id);
         $cheques = Db::int("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE account_id = ? AND direction = 'in'
             AND method = 'cheque' AND cheque_status = 'portfolio'", [$id]);
-        // Onaylı siparişlerin kalan (sevk edilmemiş) oranı kadar tutarı. Onay bekleyen sipariş riske girmez.
-        $orders = Db::all("SELECT o.id, o.total, SUM(l.base_qty) AS base, SUM(l.base_qty - l.shipped_base_qty) AS remaining
-            FROM orders o JOIN order_lines l ON l.order_id = o.id
-            WHERE o.account_id = ? AND o.status IN ('approved', 'partially_shipped') AND o.id <> ?
-            GROUP BY o.id, o.total", [$id, $excludeOrderId ?? 0]);
+        // Henüz faturalanmamış sipariş tutarı riske girer: onaylı siparişin sevk edilmemiş kısmı
+        // + sevk edilmiş ama faturası kesilmemiş kısım (mal müşteride, cari henüz borçlanmadı).
+        // Onay bekleyen sipariş riske girmez (onaylanırsa girer). Kalan oranı satır TUTARINA göre ağırlıklanır:
+        // aynı siparişte torba ve kg satırları varsa miktarları toplamak yanlış sonuç verir.
+        $orders = Db::all("SELECT id, total, status FROM orders WHERE account_id = ?
+            AND status IN ('approved', 'partially_shipped', 'shipped', 'closed') AND id <> ?", [$id, $excludeOrderId ?? 0]);
         $open = 0;
-        foreach ($orders as $o) {
-            $open += intdiv((int) $o['total'] * (int) $o['remaining'], max(1, (int) $o['base']));
+        if ($orders) {
+            $ids = array_map(fn ($o) => (int) $o['id'], $orders);
+            $uninvoiced = [];
+            foreach (Db::all('SELECT dl.order_line_id, SUM(dl.base_qty) AS qty FROM dispatch_lines dl JOIN dispatches d ON d.id = dl.dispatch_id
+                    WHERE d.invoice_id IS NULL AND d.order_id IN (' . Db::marks($ids) . ') GROUP BY dl.order_line_id', $ids) as $u) {
+                $uninvoiced[$u['order_line_id']] = (int) $u['qty'];
+            }
+            $lines = [];
+            foreach (Db::all('SELECT * FROM order_lines WHERE order_id IN (' . Db::marks($ids) . ')', $ids) as $l) $lines[$l['order_id']][] = $l;
+            foreach ($orders as $o) {
+                $openStatus = in_array($o['status'], ['approved', 'partially_shipped'], true);
+                $value = 0; $openValue = 0;
+                foreach ($lines[$o['id']] ?? [] as $l) {
+                    // Oran hesabı: büyük tutarlarda tamsayı taşmasın diye kesir float, sonuç kuruşa yuvarlanır
+                    $lineValue = (float) $l['unit_price'] * (int) $l['qty'] / 1000 * (10000 - (int) $l['discount_bp']) / 10000;
+                    $base = max(1, (int) $l['base_qty']);
+                    $pending = ($openStatus ? (int) $l['base_qty'] - (int) $l['shipped_base_qty'] : 0) + ($uninvoiced[$l['id']] ?? 0);
+                    $value += $lineValue;
+                    $openValue += $lineValue * min($pending, $base) / $base;
+                }
+                if ($value > 0) $open += (int) round((int) $o['total'] * ($openValue / $value));
+            }
         }
         return $balance + $cheques + $open;
     }

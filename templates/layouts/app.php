@@ -39,12 +39,14 @@ $errors = Session::flashed('_errors', []);
                 ['import.index', 'import.run', 'Aktarım Raporu'],
                 ['landing.requests', 'dashboard.view', 'Kalfa Demo Talepleri'],
                 ['audit.index', 'audit.view', 'İşlem Kaydı'],
+                ['users.index', 'users.manage', 'Kullanıcılar'],
             ]; ?>
             <?php foreach ($nav as [$route, $ability, $label]): ?>
                 <?php if (can($ability)): ?>
                     <a href="<?= e(route($route)) ?>" class="nav-a <?= is_active($route) ? 'active' : '' ?>"><?= e($label) ?></a>
                 <?php endif; ?>
             <?php endforeach; ?>
+            <a href="<?= e(route('password.edit')) ?>" class="nav-a <?= is_active('password.edit') ? 'active' : '' ?>">Parolamı değiştir</a>
             <form method="POST" action="<?= e(route('logout')) ?>" class="pt-3"><?= csrf_field() ?>
                 <button class="nav-a w-full">Çıkış</button>
             </form>

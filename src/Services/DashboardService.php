@@ -19,12 +19,15 @@ final class DashboardService
             $byMethod[$r['method']] = (int) $r['s'];
         }
         return [
-            'sales' => Db::int("SELECT COALESCE(SUM(grand_total), 0) FROM invoices WHERE direction = 'sales' AND status = 'issued' AND issue_date = ?", [$date]),
+            // Net satış: aynı gün kaydedilen iadeler düşülür
+            'sales' => Db::int("SELECT COALESCE(SUM(CASE WHEN direction = 'return' THEN -grand_total ELSE grand_total END), 0) FROM invoices
+                WHERE direction IN ('sales', 'return') AND status = 'issued' AND issue_date = ?", [$date]),
             'sales_count' => Db::int("SELECT COUNT(*) FROM invoices WHERE direction = 'sales' AND status = 'issued' AND issue_date = ?", [$date]),
             'collections' => Db::int("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE direction = 'in' AND date = ?", [$date]),
             'collections_by_method' => $byMethod,
             'orders_pending' => Db::int("SELECT COUNT(*) FROM orders WHERE status = 'pending_approval'"),
-            'month_sales' => Db::int("SELECT COALESCE(SUM(grand_total), 0) FROM invoices WHERE direction = 'sales' AND status = 'issued'
+            'month_sales' => Db::int("SELECT COALESCE(SUM(CASE WHEN direction = 'return' THEN -grand_total ELSE grand_total END), 0) FROM invoices
+                WHERE direction IN ('sales', 'return') AND status = 'issued'
                 AND issue_date BETWEEN ? AND ?", [substr($date, 0, 8) . '01', $date]),
         ];
     }
@@ -41,11 +44,11 @@ final class DashboardService
             return ['code' => $r['code'], 'name' => $r['name'], 'revenue' => $revenue, 'cost' => $cost,
                 'profit' => $revenue - $cost, 'margin' => $revenue > 0 ? round(($revenue - $cost) / $revenue * 100, 1) : null,
                 'missing_cost' => (int) $r['missing_cost'] > 0];
-        }, Db::all("SELECT p.id, p.code, p.name, SUM(l.tax_base) AS revenue,
-                SUM(CASE WHEN l.unit_cost IS NULL THEN 0 ELSE l.unit_cost * l.qty / 1000 END) AS cost,
+        }, Db::all("SELECT p.id, p.code, p.name, SUM((CASE WHEN i.direction = 'return' THEN -1 ELSE 1 END) * l.tax_base) AS revenue,
+                SUM((CASE WHEN i.direction = 'return' THEN -1 ELSE 1 END) * CASE WHEN l.unit_cost IS NULL THEN 0 ELSE l.unit_cost * l.qty / 1000 END) AS cost,
                 SUM(CASE WHEN l.unit_cost IS NULL THEN 1 ELSE 0 END) AS missing_cost
             FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id JOIN products p ON p.id = l.product_id
-            WHERE i.direction = 'sales' AND i.status = 'issued' AND i.issue_date BETWEEN ? AND ?
+            WHERE i.direction IN ('sales', 'return') AND i.status = 'issued' AND i.issue_date BETWEEN ? AND ?
             GROUP BY p.id, p.code, p.name", [$from, $to]));
         usort($rows, fn ($a, $b) => $b['profit'] <=> $a['profit']);
         return ['top' => array_slice($rows, 0, $limit), 'losers' => array_values(array_filter($rows, fn ($r) => $r['profit'] < 0)),

@@ -18,12 +18,28 @@ export function parseQty(s: string): number | null {
   return Number(i) * 1000 + Number((f + '000').slice(0, 3));
 }
 
-/** "12,5" -> 1250 baz puan (yüzde × 100) */
+/** "12,5" -> 1250 baz puan (yüzde × 100). %100 ve üzeri geçersiz: bedelsiz satış yapılamaz (sunucu da reddeder) */
 export function parsePct(s: string): number | null {
   const t = (s || '0').trim().replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   const bp = Math.round(Number(t) * 100);
-  return bp <= 10000 ? bp : null;
+  return bp < 10000 ? bp : null;
+}
+
+/** Bölünemeyen birimler (sunucudaki Product::WHOLE_UNITS ile aynı) */
+export const WHOLE_UNITS = ['ADET', 'TORBA', 'KOVA', 'KUTU', 'PAKET', 'RULO', 'MAKARA', 'BOY', 'PALET'];
+
+/** 1,5 torba veya yarım torbaya denk gelen 25 kg girilemez. null = geçerli, metin = hata */
+export function wholeUnitError(p: Product, unit: string, qtyMilli: number): string | null {
+  if (WHOLE_UNITS.includes(unit) && qtyMilli % 1000 !== 0) return `${unit} bölünemez, tam sayı girin`;
+  if (WHOLE_UNITS.includes(p.unit) && toBaseQty(p, unit, qtyMilli) % 1000 !== 0) return `Miktar tam ${p.unit} etmiyor`;
+  return null;
+}
+
+/** Liste fiyatına göre toplam indirim (baz puan): satışçı sınırı (%10) aşılırsa sipariş patron onayına düşer */
+export function effectiveDiscountBp(lines: Line[], t: Totals): number {
+  const list = lines.reduce((a, l) => a + divRound(l.qty * unitPrice(l.product, l.unit), 1000), 0);
+  return list > 0 ? divRound((list - t.base) * 10000, list) : 0;
 }
 
 /** 1 [unit] kaç temel birim: [pay, payda] */

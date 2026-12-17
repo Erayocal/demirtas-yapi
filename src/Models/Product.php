@@ -7,6 +7,31 @@ use App\Domain\Stock\UnitConverter;
 
 final class Product
 {
+    /** Bölünemeyen birimler: 1,5 torba / 2,3 adet satılamaz, sevk ve transfer edilemez. */
+    public const WHOLE_UNITS = ['ADET', 'TORBA', 'KOVA', 'KUTU', 'PAKET', 'RULO', 'MAKARA', 'BOY', 'PALET'];
+    /** Taşma ve yazım hatasına karşı üst sınırlar (milli-birim / kuruş) */
+    public const MAX_QTY_MILLI = 1_000_000_000;      // 1.000.000 birim
+    public const MAX_PRICE_KURUS = 1_000_000_000;    // 10.000.000 TL
+
+    public static function isWhole(string $unit): bool
+    {
+        return in_array(mb_strtoupper($unit), self::WHOLE_UNITS, true);
+    }
+
+    /**
+     * Bölünemeyen birim kuralı. $qtyMilli girilen birimdeki miktar, $baseMilli temel birimdeki karşılığı.
+     * Örn. 50 kg'lık torbadan 25 KG satmak = yarım torba -> reddedilir.
+     */
+    public static function assertWholeQuantity(array $p, string $unit, int $qtyMilli, int $baseMilli): void
+    {
+        if (self::isWhole($unit) && $qtyMilli % 1000 !== 0) {
+            throw new \App\Services\SalesException("{$p['code']}: " . mb_strtoupper($unit) . ' bölünemez, tam sayı girin');
+        }
+        if (self::isWhole($p['unit']) && $baseMilli % 1000 !== 0) {
+            throw new \App\Services\SalesException("{$p['code']}: miktar tam {$p['unit']} etmiyor (ürün {$p['unit']} olarak stoklanıyor, bölünemez)");
+        }
+    }
+
     public static function find(int $id): ?array
     {
         return Db::one('SELECT * FROM products WHERE id = ? AND deleted_at IS NULL', [$id]);

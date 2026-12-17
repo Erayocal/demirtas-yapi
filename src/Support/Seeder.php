@@ -29,9 +29,18 @@ final class Seeder
             ['Serkan Öztürk', 'serkan@demirtas.test', 'satisci'],
             ['Ahmet Yılmaz', 'ahmet@demirtas.test', 'satisci'],
         ];
+        // Yalnızca EKSİK kullanıcılar eklenir: her deploy'da çalıştığı için var olan kullanıcının parolası, rolü
+        // veya pasif durumu asla ezilmez (müşteri parolasını değiştirdiyse deploy onu geri almaz).
+        // Gerçek müşteri kurulumunda DEMO_USERS=0: demo kullanıcıları hiç oluşturulmaz, yalnızca ilk patron (ADMIN_EMAIL).
+        if ((string) Config::get('DEMO_USERS', '1') === '0') {
+            $users = [];
+            if (!Db::value("SELECT id FROM users WHERE role = 'patron' LIMIT 1") && Config::get('ADMIN_EMAIL') && Config::get('ADMIN_PASSWORD')) {
+                $pw = password_hash((string) Config::get('ADMIN_PASSWORD'), PASSWORD_BCRYPT);
+                $users[] = [(string) Config::get('ADMIN_NAME', 'Yönetici'), mb_strtolower((string) Config::get('ADMIN_EMAIL')), 'patron'];
+            }
+        }
         foreach ($users as [$name, $email, $role]) {
-            Db::run('INSERT INTO users (name, email, role, password, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)
-                ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), password = VALUES(password), updated_at = VALUES(updated_at)',
+            Db::run('INSERT IGNORE INTO users (name, email, role, password, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
                 [$name, $email, $role, $pw, Db::now(), Db::now()]);
         }
     }

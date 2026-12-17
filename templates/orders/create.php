@@ -20,7 +20,9 @@
         <div class="card card-b space-y-3">
             <div><label class="label">Genel (fatura altı) iskonto</label>
                 <div class="flex gap-2"><select name="general_discount_type" class="input w-auto" data-recalc><option value="pct">%</option><option value="amount">TL</option></select>
-                    <input name="general_discount_value" class="input" inputmode="decimal" value="<?= e(old('general_discount_value', 0)) ?>" data-recalc></div></div>
+                    <input name="general_discount_value" class="input" inputmode="decimal" value="<?= e(old('general_discount_value', 0)) ?>" data-recalc></div>
+                    <?php $lim = \App\Services\SalesService::discountLimitBp(\App\Core\Auth::role() ?? ''); ?>
+                    <p class="text-xs text-stone-500 mt-1">İskonto %100 olamaz.<?= $lim !== null ? ' Liste fiyatına göre toplam indirim %' . e(rtrim(rtrim(number_format($lim / 100, 2, ',', ''), '0'), ',')) . "'u aşarsa veya satış maliyetin altına inerse sipariş patron onayına düşer." : '' ?></p></div>
             <div><label class="label">Not</label><textarea name="note" class="input" rows="2"><?= e(old('note')) ?></textarea></div>
         </div>
         <div class="card card-b text-sm space-y-1.5" id="summary"></div>

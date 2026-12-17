@@ -169,9 +169,10 @@ final class AssistantTools
     private function periodSales(array $productIds, string $from, string $to): array
     {
         $ids = $productIds ?: [0];
-        $r = $this->q("SELECT l.product_id, l.unit, SUM(l.qty) AS qty, SUM(l.tax_base) AS revenue
+        // İadeler eksi sayılır (net satış)
+        $r = $this->q("SELECT l.product_id, l.unit, SUM((CASE WHEN i.direction = 'return' THEN -1 ELSE 1 END) * l.qty) AS qty, SUM((CASE WHEN i.direction = 'return' THEN -1 ELSE 1 END) * l.tax_base) AS revenue
             FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
-            WHERE i.direction = 'sales' AND i.status = 'issued' AND i.issue_date BETWEEN ? AND ? AND l.product_id IN (" . self::marks($ids) . ')
+            WHERE i.direction IN ('sales', 'return') AND i.status = 'issued' AND i.issue_date BETWEEN ? AND ? AND l.product_id IN (" . self::marks($ids) . ')
             GROUP BY l.product_id, l.unit', [$from, $to, ...$ids]);
         return ['revenue' => array_sum(array_map(fn ($x) => (int) $x['revenue'], $r)), 'lines' => $r];
     }
@@ -203,20 +204,23 @@ final class AssistantTools
     private function salesSummary(string $from, string $to): array
     {
         $w = "FROM invoices WHERE direction = 'sales' AND status = 'issued' AND issue_date BETWEEN ? AND ?";
+        $n = "FROM invoices WHERE direction IN ('sales', 'return') AND status = 'issued' AND issue_date BETWEEN ? AND ?";
+        $sg = "CASE WHEN direction = 'return' THEN -1 ELSE 1 END";
         return [
             'donem' => "$from / $to", 'fatura_sayisi' => $this->v("SELECT COUNT(*) $w", [$from, $to]),
-            'satis_kdv_dahil_tl' => $this->tl($this->v("SELECT COALESCE(SUM(grand_total), 0) $w", [$from, $to])),
-            'satis_kdv_haric_tl' => $this->tl($this->v("SELECT COALESCE(SUM(tax_base_total), 0) $w", [$from, $to])),
+            'satis_kdv_dahil_tl' => $this->tl($this->v("SELECT COALESCE(SUM($sg * grand_total), 0) $n", [$from, $to])),
+            'satis_kdv_haric_tl' => $this->tl($this->v("SELECT COALESCE(SUM($sg * tax_base_total), 0) $n", [$from, $to])),
+            'iade_kdv_dahil_tl' => $this->tl($this->v("SELECT COALESCE(SUM(grand_total), 0) FROM invoices WHERE direction = 'return' AND issue_date BETWEEN ? AND ?", [$from, $to])),
             'tahsilat_tl' => $this->tl($this->v("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE direction = 'in' AND date BETWEEN ? AND ?", [$from, $to])),
         ];
     }
 
     private function topProducts(string $from, string $to, string $by, int $limit): array
     {
-        $rows = $this->q("SELECT p.code, p.name, SUM(l.tax_base) AS revenue,
-                SUM(CASE WHEN l.unit_cost IS NULL THEN 0 ELSE l.tax_base - l.unit_cost * l.qty / 1000 END) AS profit
+        $rows = $this->q("SELECT p.code, p.name, SUM((CASE WHEN i.direction = 'return' THEN -1 ELSE 1 END) * l.tax_base) AS revenue,
+                SUM((CASE WHEN i.direction = 'return' THEN -1 ELSE 1 END) * CASE WHEN l.unit_cost IS NULL THEN 0 ELSE l.tax_base - l.unit_cost * l.qty / 1000 END) AS profit
             FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id JOIN products p ON p.id = l.product_id
-            WHERE i.direction = 'sales' AND i.status = 'issued' AND i.issue_date BETWEEN ? AND ?
+            WHERE i.direction IN ('sales', 'return') AND i.status = 'issued' AND i.issue_date BETWEEN ? AND ?
             GROUP BY p.id, p.code, p.name", [$from, $to]);
         usort($rows, fn ($a, $b) => (float) $b[$by] <=> (float) $a[$by]);
         return ['donem' => "$from / $to", 'siralama' => $by, 'urunler' => array_map(fn ($r) => [

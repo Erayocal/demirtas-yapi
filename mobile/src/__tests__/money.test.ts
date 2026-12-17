@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, parsePct, parseQty, qtyText, searchKey, tl, toBaseQty, totals, unitPrice, type Product } from '../money';
+import { allocate, effectiveDiscountBp, parsePct, wholeUnitError, parseQty, qtyText, searchKey, tl, toBaseQty, totals, unitPrice, type Product } from '../money';
 
 const cimento: Product = { id: 1, code: 'CMN', name: 'Çimento 50 kg', category: 'Çimento', unit: 'TORBA', price: 300_00, vat: 20, stock: 0, units: [{ unit: 'KG', num: 1, den: 50 }] };
 const demir: Product = { id: 2, code: 'DMR', name: 'Demir', category: 'İnşaat Demiri', unit: 'KG', price: 30_00, vat: 20, stock: 0, units: [{ unit: 'TON', num: 1000, den: 1 }] };
@@ -13,6 +13,8 @@ describe('money (sunucudaki InvoiceCalculator ile aynı sonuçlar)', () => {
     expect(parseQty('-1')).toBeNull();
     expect(parsePct('12,5')).toBe(1250);
     expect(parsePct('101')).toBeNull();
+    expect(parsePct('100')).toBeNull();          // %100 = bedelsiz satış, geçersiz
+    expect(parsePct('99,99')).toBe(9999);
   });
 
   it('birim fiyat ve temel miktar dönüşümü', () => {
@@ -47,5 +49,16 @@ describe('money (sunucudaki InvoiceCalculator ile aynı sonuçlar)', () => {
     expect(qtyText(12500)).toBe('12,5');
     expect(searchKey('ÇİMENTO')).toBe(searchKey('çimento'));
     expect(searchKey('Çimento')).toBe('cimento');
+  });
+  it('bölünemeyen birim: 1,5 torba ve yarım torbaya denk gelen 25 kg girilemez', () => {
+    expect(wholeUnitError(cimento, 'TORBA', 1_500)).toContain('bölünemez');
+    expect(wholeUnitError(cimento, 'KG', 25_000)).toContain('tam TORBA');
+    expect(wholeUnitError(cimento, 'KG', 1_000_000)).toBeNull();      // 1.000 kg = 20 torba
+    expect(wholeUnitError(demir, 'KG', 12_500)).toBeNull();
+  });
+
+  it('liste fiyatına göre toplam indirim: %5 satır + %6 genel = %10,70', () => {
+    const lines = [{ product: cimento, unit: 'TORBA', qty: 10_000, discountBp: 500 }];
+    expect(effectiveDiscountBp(lines, totals(lines, { type: 'pct', value: 600 }))).toBe(1070);
   });
 });

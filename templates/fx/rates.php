@@ -15,7 +15,7 @@
 <div class="card mt-6"><div class="card-h">TCMB'ye ulaşılamazsa: kuru elle gir</div><div class="card-b">
     <p class="text-sm text-stone-600 mb-3">TCMB sitesi bazı yurt dışı sunuculardan erişimi kısıtlayabilir. Bu durumda tcmb.gov.tr'de yayımlanan o günün EUR kurunu buraya girin; kayıt "MANUEL" kaynağıyla saklanır ve işlem kaydına yazılır.</p>
     <form method="POST" action="<?= e(route('fx.manual')) ?>" class="flex flex-wrap gap-3 items-end"><?= csrf_field() ?>
-        <label class="text-sm">Tarih<input class="input block" type="date" name="date" value="<?= e(old('date', date('Y-m-d'))) ?>" required><?= error_for('date') ?></label>
-        <label class="text-sm">Döviz alış<input class="input block" name="buying" inputmode="decimal" placeholder="50,2859" value="<?= e(old('buying')) ?>" required><?= error_for('buying') ?></label>
-        <label class="text-sm">Döviz satış<input class="input block" name="selling" inputmode="decimal" placeholder="50,3765" value="<?= e(old('selling')) ?>" required><?= error_for('selling') ?></label>
+        <label class="text-sm">Tarih<input class="input block" type="date" name="date" value="<?= e(old('date', date('Y-m-d'))) ?>" required></label>
+        <label class="text-sm">Döviz alış<input class="input block" name="buying" inputmode="decimal" placeholder="50,2859" value="<?= e(old('buying')) ?>" required></label>
+        <label class="text-sm">Döviz satış<input class="input block" name="selling" inputmode="decimal" placeholder="50,3765" value="<?= e(old('selling')) ?>" required></label>
         <button class="btn-ghost">Kaydet</button></form></div></div>

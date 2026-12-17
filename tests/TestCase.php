@@ -98,14 +98,16 @@ abstract class TestCase extends BaseTestCase
         if ($as) $this->actingAs($as);
         else Auth::setUser(null);
         if (!$as && Session::get('user_id')) Auth::setUser(null);
+        // Adresteki sorgu dizesi (?q=...) ayrıştırılır; yol değişkeni üzerine yazılmadan önce
+        parse_str((string) parse_url($path, PHP_URL_QUERY), $query);
         $path = parse_url($path, PHP_URL_PATH) ?: '/';
-        parse_str((string) parse_url(func_get_arg(1), PHP_URL_QUERY), $query);
         $method = strtoupper($method);
         if ($method === 'POST' && $withCsrf && !str_starts_with($path, '/api/')) $data += ['_token' => \App\Core\Csrf::token()];
         $server = ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_USER_AGENT' => 'phpunit', 'HTTP_REFERER' => 'http://localhost/onceki-sayfa'];
         foreach ($headers as $k => $v) $server['HTTP_' . strtoupper(str_replace('-', '_', $k))] = $v;
         // Her istekte kullanıcı oturumdan/tokendan yeniden çözülür (önceki isteğin önbelleği kullanılmaz)
-        $u = Session::get('user_id') ? Db::one('SELECT * FROM users WHERE id = ?', [(int) Session::get('user_id')]) : null;
+        // Uygulamadaki Auth::user() ile aynı kural: pasif kullanıcının oturumu geçersizdir
+        $u = Session::get('user_id') ? Db::one('SELECT * FROM users WHERE id = ? AND is_active = 1', [(int) Session::get('user_id')]) : null;
         Auth::setUser(str_starts_with($path, '/api/') ? null : $u);
         $res = Kernel::handle(new Request($method, $path, $method === 'GET' ? array_merge($query, $data) : $query, $method === 'GET' ? [] : $data, $server));
         Session::ageFlash();

@@ -125,6 +125,13 @@ final class AccountController
         if ($d['salesperson_id'] && !Db::value("SELECT id FROM users WHERE id = ? AND role = 'satisci'", [$d['salesperson_id']])) {
             $errors['salesperson_id'] = 'Geçersiz satışçı.';
         }
+        if ($d['risk_limit'] !== null && (float) $d['risk_limit'] > 1_000_000_000) $errors['risk_limit'] = 'Risk limiti çok büyük.';
+        if ($d['currency'] === 'EUR' && $d['type'] !== 'supplier') $errors['currency'] = 'Dövizli cari yalnızca tedarikçi olabilir (satışlar TL).';
+        // Hareketi olan carinin türü/dövizi değişirse geçmiş bakiye ve kur farkı hesapları bozulur
+        if ($ignoreId && ($old = Db::find('accounts', $ignoreId)) && ($old['type'] !== $d['type'] || $old['currency'] !== $d['currency'])
+            && Db::value('SELECT id FROM account_transactions WHERE account_id = ? LIMIT 1', [$ignoreId])) {
+            $errors[$old['type'] !== $d['type'] ? 'type' : 'currency'] = 'Hareketi olan carinin türü ve dövizi değiştirilemez.';
+        }
         if ($errors) throw new ValidationException($errors);
 
         $d['tax_id_type'] = $d['tax_id'] ? (strlen($d['tax_id']) === 11 ? 'TCKN' : 'VKN') : null;

@@ -39,9 +39,26 @@ function schema(): void
     }
 }
 
+/** Canlıdaki mevcut tablolara sonradan eklenen sütunlar (schema.sql yalnızca yeni kurulumda tablo oluşturur). */
+function migrate(): void
+{
+    $add = [
+        ['invoices', 'return_of_id', 'bigint(20) unsigned DEFAULT NULL AFTER `status`'],
+        ['invoices', 'return_reason', 'varchar(255) DEFAULT NULL AFTER `return_of_id`'],
+        ['invoice_lines', 'return_of_line_id', 'bigint(20) unsigned DEFAULT NULL, ADD KEY `invoice_lines_return_of_line_id_index` (`return_of_line_id`)'],
+    ];
+    foreach ($add as [$table, $col, $def]) {
+        if (!Db::value('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table, $col])) {
+            Db::pdo()->exec("ALTER TABLE `$table` ADD COLUMN `$col` $def");
+            echo "Sütun eklendi: $table.$col\n";
+        }
+    }
+}
+
 switch ($cmd) {
     case 'setup':
         schema();
+        migrate();
         Seeder::users();
         echo "Şema ve deneme kullanıcıları hazır.\n";
         // Açılış bakiyeleri için gereken tek kur: TCMB 31.12.2025 EUR (resmi, değişmez). Sunucu TCMB'ye ulaşamasa da aktarım doğru olsun diye eklenir.

@@ -30,6 +30,7 @@ final class Permissions
 
         'orders.view'         => ['patron', 'muhasebe', 'depo', 'satisci'],   // satışçı yalnız kendi siparişleri
         'orders.create'       => ['patron', 'muhasebe', 'satisci'],
+        'orders.cancel'       => ['patron', 'muhasebe'],                      // sevk edilmemiş kısmı iptal
 
         'products.view'       => ['patron', 'muhasebe', 'depo', 'satisci'],
         'products.manage'     => ['patron', 'muhasebe'],

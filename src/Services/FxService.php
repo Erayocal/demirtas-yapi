@@ -39,6 +39,12 @@ final class FxService
         $this->assertFxSupplier($supplier);
         $fx = Money::toKurus($amount);
         if ($fx <= 0) throw new SalesException('Tutar pozitif olmalı');
+        if ($fx > 100_000_000_00) throw new SalesException('Tutar çok büyük, lütfen kontrol edin');
+        $documentNo = trim($documentNo);
+        if (Db::value("SELECT id FROM account_transactions WHERE account_id = ? AND type = 'purchase_invoice' AND description = ?",
+            [(int) $supplier['id'], "Alış faturası $documentNo"])) {
+            throw new SalesException("$documentNo numaralı alış faturası bu tedarikçiye zaten işlenmiş");
+        }
         $rate ??= $this->rate($supplier['currency'], $date);
         $tl = self::toTry($fx, $rate);
         $id = Db::insert('account_transactions', [
@@ -60,6 +66,7 @@ final class FxService
         $this->assertFxSupplier($supplier);
         $fx = Money::toKurus($amount);
         if ($fx <= 0) throw new SalesException('Tutar pozitif olmalı');
+        if (!in_array($method, ['cash', 'transfer'], true)) throw new SalesException('Geçersiz ödeme şekli');
         $rate ??= $this->rate($supplier['currency'], $date);
 
         return Db::transaction(function () use ($supplier, $fx, $date, $method, $by, $rate) {

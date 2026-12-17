@@ -9,7 +9,7 @@ final class Order
 {
     public const STATUSES = [
         'pending_approval' => 'Patron onayı bekliyor', 'approved' => 'Onaylı', 'partially_shipped' => 'Kısmi sevk',
-        'shipped' => 'Sevk edildi', 'rejected' => 'Reddedildi', 'cancelled' => 'İptal',
+        'shipped' => 'Sevk edildi', 'rejected' => 'Reddedildi', 'cancelled' => 'İptal', 'closed' => 'Kapatıldı (kalan iptal)',
     ];
 
     public static function find(int $id, bool $lock = false): ?array

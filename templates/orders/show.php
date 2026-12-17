@@ -9,6 +9,11 @@ $lineTotals = array_values($totals->lines);
     <?= \App\Core\View::partial('partials/status', ['status' => $order['status']]) ?>
     <span class="text-sm text-stone-600"><a class="hover:underline font-medium" href="<?= e(route('accounts.show', $account)) ?>"><?= e($account['name']) ?></a> · <?= e(Fmt::date($order['order_date'])) ?> · <?= e($salesperson ?? '—') ?> · <?= $order['source'] === 'mobile' ? 'Mobil' : 'Web' ?></span>
 </div>
+<?php if (can('orders.cancel') && in_array($order['status'], ['pending_approval', 'approved', 'partially_shipped'], true)): ?>
+    <details class="mb-4"><summary class="text-sm text-red-700 cursor-pointer">Siparişi iptal et<?= $order['status'] === 'partially_shipped' ? ' (sevk edilmeyen kısım)' : '' ?></summary>
+        <form method="POST" action="<?= e(route('orders.cancel', $order)) ?>" class="flex flex-wrap gap-2 mt-2" data-confirm="Sipariş iptal edilecek. Devam?"><?= csrf_field() ?>
+            <input name="gerekce" class="input max-w-md" placeholder="İptal gerekçesi (zorunlu)" required minlength="3" maxlength="200"><button class="btn-danger">İptal et</button></form></details>
+<?php endif; ?>
 <?php if ($order['status'] === 'pending_approval'): ?>
     <div class="card card-b mb-4 border-amber-300 bg-amber-50 flex flex-wrap items-center justify-between gap-3">
         <div class="text-sm text-amber-900"><b>Patron onayı gerekiyor:</b> <?= e($order['approval_reason']) ?></div>

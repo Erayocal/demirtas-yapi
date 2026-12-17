@@ -94,8 +94,9 @@ class WebAccessTest extends TestCase
         $own = Db::one('SELECT * FROM accounts WHERE salesperson_id = ? ORDER BY id LIMIT 1', [(int) $emre['id']]);
         $this->http('GET', "/cariler/{$other['id']}", [], $emre)->assertForbidden();
         $this->http('GET', "/cariler/{$own['id']}", [], $emre)->assertOk();
-        $this->http('GET', '/cariler?q=' . urlencode($other['name']), [], $emre)->assertOk()->assertDontSee(e($other['name']));
-        $this->http('GET', '/cariler?q=' . urlencode($own['name']), [], $emre)->assertOk()->assertSee(e($own['name']));
+        // Arama kutusu sorguyu geri yazar; sonuç tablosunda başkasının cari KODU olmamalı
+        $this->http('GET', '/cariler?q=' . urlencode($other['name']), [], $emre)->assertOk()->assertDontSee('>' . e($other['code']) . '<');
+        $this->http('GET', '/cariler?q=' . urlencode($own['name']), [], $emre)->assertOk()->assertSee('>' . e($own['code']) . '<');
     }
 
     public function test_csrf_tokensiz_istek_reddedilir(): void

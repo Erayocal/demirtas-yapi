@@ -19,6 +19,7 @@ use App\Controllers\OrderController;
 use App\Controllers\PaymentController;
 use App\Controllers\ProductController;
 use App\Controllers\ReportController;
+use App\Controllers\UserController;
 use App\Core\Router;
 
 $r = new Router();
@@ -53,6 +54,11 @@ $r->get('/raporlar/yaslandirma', [ReportController::class, 'aging'], $auth('can:
 
 // Ürün ve stok
 $r->get('/urunler', [ProductController::class, 'index'], $auth('can:products.view'));
+$r->get('/urunler/yeni', [ProductController::class, 'create'], $auth('can:products.manage'));
+$r->post('/urunler', [ProductController::class, 'store'], $auth('can:products.manage'));
+$r->get('/urunler/{id}/duzenle', [ProductController::class, 'edit'], $auth('can:products.manage'));
+$r->post('/urunler/{id}', [ProductController::class, 'update'], $auth('can:products.manage'));
+$r->post('/urunler/{id}/mal-kabul', [ProductController::class, 'receive'], $auth('can:stock.move'));
 $r->get('/urunler/{id}', [ProductController::class, 'show'], $auth('can:stock.view'));
 $r->get('/stok/kritik', [ProductController::class, 'critical'], $auth('can:stock.view'));
 $r->post('/urunler/{id}/transfer', [ProductController::class, 'transfer'], $auth('can:stock.move'));
@@ -65,12 +71,15 @@ $r->post('/siparisler', [OrderController::class, 'store'], $auth('can:orders.cre
 $r->get('/siparisler/{id}', [OrderController::class, 'show'], $auth('can:orders.view'));
 $r->get('/onaylar', [OrderController::class, 'approvals'], $auth('can:orders.approve'));
 $r->post('/siparisler/{id}/onay', [OrderController::class, 'approve'], $auth('can:orders.approve'));
+$r->post('/siparisler/{id}/iptal', [OrderController::class, 'cancel'], $auth('can:orders.cancel'));
 $r->post('/siparisler/{id}/sevk', [OrderController::class, 'dispatch'], $auth('can:dispatches.create'));
 $r->post('/siparisler/{id}/fatura', [OrderController::class, 'invoice'], $auth('can:invoices.create'));
 
 // Faturalar
 $r->get('/faturalar', [InvoiceController::class, 'index'], $auth('can:invoices.view'));
 $r->get('/faturalar/{id}', [InvoiceController::class, 'show'], $auth('can:invoices.view'));
+$r->get('/faturalar/{id}/iade', [InvoiceController::class, 'returnForm'], $auth('can:invoices.create'));
+$r->post('/faturalar/{id}/iade', [InvoiceController::class, 'storeReturn'], $auth('can:invoices.create'));
 $r->get('/faturalar/{id}/ubl.xml', [InvoiceController::class, 'ubl'], $auth('can:invoices.view'));
 
 // Dövizli tedarikçi (EUR) + TCMB kurları
@@ -93,6 +102,14 @@ $r->get('/aktarim-raporu.xlsx', [ImportController::class, 'download'], $auth('ca
 $r->get('/asistan', [AssistantController::class, 'index'], $auth('can:assistant.use'));
 $r->post('/asistan', [AssistantController::class, 'ask'], $auth('can:assistant.use', 'throttle:10,1'));
 $r->post('/asistan/temizle', [AssistantController::class, 'clear'], $auth('can:assistant.use'));
+
+$r->get('/kullanicilar', [UserController::class, 'index'], $auth('can:users.manage'));
+$r->get('/kullanicilar/yeni', [UserController::class, 'create'], $auth('can:users.manage'));
+$r->post('/kullanicilar', [UserController::class, 'store'], $auth('can:users.manage'));
+$r->get('/kullanicilar/{id}/duzenle', [UserController::class, 'edit'], $auth('can:users.manage'));
+$r->post('/kullanicilar/{id}', [UserController::class, 'update'], $auth('can:users.manage'));
+$r->get('/parola', [UserController::class, 'passwordForm'], $auth());
+$r->post('/parola', [UserController::class, 'changePassword'], $auth('throttle:5,1'));
 
 $r->get('/islem-kaydi', [AuditController::class, 'index'], $auth('can:audit.view'));
 

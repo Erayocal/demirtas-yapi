@@ -26,6 +26,12 @@ final class Router
         $this->routes[] = compact('methods', 'path', 'regex', 'handler', 'mw');
     }
 
+    /** @return array<int, array{methods: string[], path: string, mw: string[]}> (testler: tüm adresleri tarar) */
+    public function routes(): array
+    {
+        return array_map(fn ($r) => ['methods' => $r['methods'], 'path' => $r['path'], 'mw' => $r['mw']], $this->routes);
+    }
+
     public function dispatch(Request $r): Response
     {
         $allowed = false;
@@ -51,6 +57,13 @@ final class Router
         [$name, $arg] = array_pad(explode(':', $mw, 2), 2, null);
         switch ($name) {
             case 'auth':
+                // Boşta kalan oturum 2 saat sonra kapanır (ortak bilgisayarda açık unutulan ekran)
+                $last = (int) Session::get('last_seen', 0);
+                if (Auth::user() && $last && time() - $last > (int) Config::get('SESSION_IDLE_MINUTES', 120) * 60) {
+                    Auth::logout();
+                    Session::flash('error', 'Uzun süre işlem yapılmadığı için oturum kapandı, lütfen tekrar giriş yapın.');
+                }
+                if (Auth::user()) Session::put('last_seen', time());
                 if (!Auth::user()) {
                     if ($r->wantsJson()) return Response::json(['message' => 'Oturum açılmamış'], 401);
                     Session::put('intended', $r->path);
