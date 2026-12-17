@@ -11,7 +11,7 @@
 | Değerlendirme sonrası düzeltmeler | [DUZELTMELER.md](DUZELTMELER.md) (17.12.2026) |
 | Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions derler) |
 | Aktarım raporu | Canlıda **Aktarım Raporu** ekranı → "Excel olarak indir" |
-| Testler | 190 PHPUnit testi, 2.044 doğrulama (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4; her ekran × her rol taraması ve her form adresine bozuk girdi testi dahil) + 15 mobil test (Vitest) + TypeScript ve bağımlılık güvenlik taraması, her push'ta GitHub Actions |
+| Testler | 191 PHPUnit testi, 2.054 doğrulama (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4; her ekran × her rol taraması ve her form adresine bozuk girdi testi dahil) + 15 mobil test (Vitest) + TypeScript ve bağımlılık güvenlik taraması, her push'ta GitHub Actions |
 | Yapay zekâ beyanı | [YAPAY_ZEKA_BEYANI.md](YAPAY_ZEKA_BEYANI.md) |
 
 ## Deneme kullanıcıları

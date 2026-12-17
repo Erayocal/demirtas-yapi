@@ -2,7 +2,7 @@
 
 Değerlendirmede %100 iskonto ile bedelsiz satış yapılabildiği ve toplam 4 önemli hata olduğu bildirildi. Bildirilen hatayı düzelttikten sonra
 benzer açıkları bulmak için tüm para, stok, yetki ve girdi akışlarını yeniden taradım. Bulunan her sorun için önce hatayı gösteren
-bir test yazdım, sonra düzelttim. Testler 112'den 190'a çıktı (2.044 doğrulama); hepsi her push'ta MySQL 8.4 ve MariaDB 11.4 üzerinde çalışıyor.
+bir test yazdım, sonra düzelttim. Testler 112'den 191'e çıktı (2.054 doğrulama); hepsi her push'ta MySQL 8.4 ve MariaDB 11.4 üzerinde çalışıyor.
 
 ## A. Hesap ve fiyat hataları
 
@@ -62,7 +62,16 @@ Ayrıca: stok yetersizken alınan siparişte ve bakiyeden fazla tahsilatta (avan
 | 28 | Kod içi PHP uyarıları (ör. tanımsız değişken) sessizce yanlış veri yazabilirdi | Uyarılar hataya çevrilir, işlem geri alınır; testler uyarıda da başarısız olur. **Bu kural yeni eklenen iade kodunda gerçek bir hatayı yakaladı.** | tüm testler |
 | 30 | **Tedarikçiye kendi çekimizle ödeme yoktu** | Verilen çek: vade/no zorunlu, aynı no tekrar girilemez; "Verdiğimiz çekler" listesi, 30 gün içinde ödenecek tutar uyarısı; ödendi / karşılıksız kaldı (borç geri yazılır) | `PurchaseAndReturnDocsTest` |
 | 31 | **Tedarikçiye iade yoktu** | Bizim İADE tipi e-Faturamız: tedarikçinin faturasına 16 haneli numarayla atıf (GİB kuralı IADEInvioceCheck-1), TEMELFATURA, GİB XSD'sine karşı otomatik doğrulanıyor; stok yetersizse iade edilemez; tam iade kuruşu kuruşuna sıfırlar | aynı |
+| 32 | Tarayıcı önceki sayfa bilgisini (Referer) göndermezse hata mesajı ara yönlendirmede kayboluyordu | Mesaj bir sonraki sayfaya taşınır (son uçtan uca testte bulundu) | `SessionAndNoticeTest` |
 | 29 | Bağımlılık güvenliği izlenmiyordu | Her push'ta `composer audit` (bilinen açık varsa derleme düşer); PHPMailer güvenli sürümde (7.5) | CI |
+
+## Son kontrol: uçtan uca tarayıcı testi (17.12.2026)
+
+Canlıdakiyle aynı aktarımla (284/11/17) kurulan temiz veritabanında gerçek tarayıcıyla 49 adım çalıştırıldı, hepsi geçti:
+her rolde menüdeki tüm sayfalar; %100 iskonto / 0 TL fiyat / 1,5 torba reddi; satışçı %15 → patron onayı; onay, kısmi sevk, faturalama, SATIS XML;
+kalan iptali; iade + gider pusulası PDF; çekle tahsilat; ürün kartı, mal kabul, alış faturası, kendi çekimizle ödeme, tedarikçiye iade + İADE XML;
+kullanıcı oluşturma, parola değişimi, pasif yapınca oturumun kapanması; veri yedeği; URL ile yetkisiz erişim (403);
+mobil senkron, sipariş ve tahsilatın tekrar gönderimde tek kayıt kalması; sonunda muhasebe değişmezleri. JavaScript hatası ve sunucu hatası (5xx) yok.
 
 ## Hâlâ yapılmayanlar (dürüst liste)
 

@@ -50,6 +50,13 @@ final class Session
         return $s['_flash_now'][$key] ?? $s['_flash_next'][$key] ?? $default;
     }
 
+    /** Bu istekte okunmamış flash değerlerini (hata/başarı mesajı, form girdisi) bir sonraki isteğe aktarır: ara yönlendirmede kaybolmasın */
+    public static function reflash(): void
+    {
+        $s = &self::store();
+        $s['_flash_next'] = ($s['_flash_now'] ?? []) + ($s['_flash_next'] ?? []);
+    }
+
     /** Test: flash değerlerini "sonraki istek"e taşı */
     public static function ageFlash(): void
     {

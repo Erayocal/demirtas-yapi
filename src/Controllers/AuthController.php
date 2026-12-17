@@ -42,6 +42,8 @@ final class AuthController
     /** Rolüne göre ilk ekran */
     public function home(Request $r): Response
     {
+        // Tarayıcı Referer göndermezse "geri" yönlendirmesi buraya düşer; hata/başarı mesajı bu ara adımda kaybolmasın
+        \App\Core\Session::reflash();
         return Response::redirect(match (Auth::role()) {
             'patron' => route('dashboard'),
             'muhasebe' => route('reports.aging'),

@@ -40,4 +40,15 @@ class SessionAndNoticeTest extends TestCase
         $this->http('POST', '/tahsilat', ['account_id' => $c['id'], 'method' => 'cash', 'amount' => '150', 'date' => Db::today()], $this->user('muhasebe'))->assertRedirect();
         $this->assertStringContainsString('150,00 TL avans', Session::flashed('ok'));
     }
+
+    public function test_referer_gelmezse_hata_mesaji_ara_yonlendirmede_kaybolmaz(): void
+    {
+        $c = $this->customer(['code' => '120.01.992', 'risk_limit' => 1_000_000_00, 'salesperson_id' => (int) $this->user('emre@demirtas.test')['id']]);
+        $p = $this->product(['code' => 'RF-1', 'name' => 'Ürün', 'unit' => 'ADET', 'sale_price' => 10_00], [], ['MERKEZ' => 10_000]);
+        // Referer yok: geri yönlendirme /baslangic'e düşer, o da rol sayfasına yönlendirir
+        $this->http('POST', '/siparisler', ['account_id' => $c['id'], 'warehouse_id' => $this->warehouses['MERKEZ'],
+            'lines' => [['product_id' => $p['id'], 'unit' => 'ADET', 'qty' => '1', 'discount_pct' => '100']]], $this->user('emre@demirtas.test'), ['Referer' => ''])->assertRedirect('/baslangic');
+        $this->http('GET', '/baslangic', [], $this->user('emre@demirtas.test'))->assertRedirect('/siparisler');
+        $this->http('GET', '/siparisler', [], $this->user('emre@demirtas.test'))->assertOk()->assertSee('%99,99');
+    }
 }
