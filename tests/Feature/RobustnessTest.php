@@ -69,6 +69,9 @@ class RobustnessTest extends TestCase
         $purchase = (new \App\Services\PurchaseService())->createInvoice($tl, [['product_id' => (int) $prod['id'], 'unit' => $prod['unit'], 'qty' => '10', 'unit_price' => '200']],
             'ALIS-1', Db::today(), $merkez, $patron);
         (new \App\Services\PurchaseService())->pay($tl, '500', Db::today(), 'transfer', $patron);
+        (new \App\Services\PurchaseService())->pay($tl, '300', Db::today(), 'cheque', $patron, null, ['due_date' => date('Y-m-d', strtotime(Db::today() . ' +10 days')), 'number' => 'KND-1']);
+        $pl = Db::one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [(int) $purchase['id']]);
+        (new \App\Services\PurchaseService())->returnToSupplier($purchase, [$pl['id'] => 1], $merkez, $patron, 'Test alış iadesi');
         Db::insert('demo_requests', ['name' => '<script>alert(1)</script>', 'company' => 'Firma', 'phone' => '05321234567', 'city' => 'Sivas', 'kvkk_consent' => 1, 'ip' => '1.1.1.1']);
         $this->ids = [
             'account' => (int) $acc['id'], 'supplier' => (int) Db::value("SELECT id FROM accounts WHERE type = 'supplier' AND currency = 'EUR' LIMIT 1"),
@@ -88,7 +91,7 @@ class RobustnessTest extends TestCase
             '/siparisler/{id}' => 'order', '/siparisler/{id}/onay' => 'pending', '/siparisler/{id}/sevk' => 'order',
             '/siparisler/{id}/fatura' => 'order', '/siparisler/{id}/iptal' => 'order',
             '/faturalar/{id}' => 'invoice', '/faturalar/{id}/ubl.xml' => 'invoice', '/faturalar/{id}/iade' => 'invoice',
-            '/cekler/{id}' => 'payment', '/faturalar/{id}/gider-pusulasi.pdf' => 'return', '/cariler/{id}/odeme' => 'tlsupplier', '/kullanicilar/{id}/duzenle' => 'user', '/kullanicilar/{id}' => 'user',
+            '/cekler/{id}' => 'payment', '/faturalar/{id}/gider-pusulasi.pdf' => 'return', '/faturalar/{id}/tedarikci-iade' => 'purchase', '/cariler/{id}/odeme' => 'tlsupplier', '/kullanicilar/{id}/duzenle' => 'user', '/kullanicilar/{id}' => 'user',
         ];
         return isset($map[$path]) ? str_replace('{id}', (string) $this->ids[$map[$path]], $path) : $path;
     }

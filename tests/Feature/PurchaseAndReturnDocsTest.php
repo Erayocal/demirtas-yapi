@@ -141,7 +141,7 @@ class PurchaseAndReturnDocsTest extends TestCase
     {
         $this->rejects(fn () => $this->p->pay($this->tedarikci, '0', Db::today(), 'cash', $this->muhasebe), 'pozitif');
         $this->rejects(fn () => $this->p->pay($this->tedarikci, 'abc', Db::today(), 'cash', $this->muhasebe), 'geçersiz');
-        $this->rejects(fn () => $this->p->pay($this->tedarikci, '10', Db::today(), 'cheque', $this->muhasebe), 'ödeme şekli');
+        $this->rejects(fn () => $this->p->pay($this->tedarikci, '10', Db::today(), 'bitcoin', $this->muhasebe), 'ödeme şekli');
         $this->rejects(fn () => $this->p->pay($this->tedarikci, '10', '2099-01-01', 'cash', $this->muhasebe), 'bugünden sonra');
         $this->rejects(fn () => $this->p->pay($this->customer(['code' => '120.01.982']), '10', Db::today(), 'cash', $this->muhasebe), 'tedarikçi');
         $this->http('POST', "/cariler/{$this->tedarikci['id']}/odeme", ['amount' => '10', 'date' => Db::today(), 'method' => 'cash'], $this->user('depo'))->assertForbidden();
@@ -202,5 +202,97 @@ class PurchaseAndReturnDocsTest extends TestCase
         // Geçersiz belge türü
         $this->http('POST', "/faturalar/{$inv['id']}/iade", ['qty' => [$line['id'] => 1], 'warehouse_id' => $this->merkez, 'reason' => 'abc',
             'document_type' => 'baska'], $this->muhasebe)->assertSessionHasErrors('document_type');
+    }
+
+    // ---- Kendi çekimiz ----
+
+    public function test_kendi_cekimizle_odeme_odendi_ve_karsiliksiz(): void
+    {
+        $this->invoice([['product_id' => $this->cimento['id'], 'unit' => 'TORBA', 'qty' => '10', 'unit_price' => '250']]);   // 3.000 TL borç
+        $due = date('Y-m-d', strtotime(Db::today() . ' +45 days'));
+        $this->rejects(fn () => $this->p->pay($this->tedarikci, '1000', Db::today(), 'cheque', $this->muhasebe, null, ['due_date' => $due]), 'Çek no');
+        $this->rejects(fn () => $this->p->pay($this->tedarikci, '1000', Db::today(), 'cheque', $this->muhasebe, null,
+            ['due_date' => date('Y-m-d', strtotime(Db::today() . ' -1 day')), 'number' => 'K1']), 'önce olamaz');
+        $c1 = $this->p->pay($this->tedarikci, '1000', Db::today(), 'cheque', $this->muhasebe, null, ['due_date' => $due, 'number' => 'K1', 'bank' => 'Vakıf']);
+        $this->rejects(fn () => $this->p->pay($this->tedarikci, '500', Db::today(), 'cheque', $this->muhasebe, null, ['due_date' => $due, 'number' => 'K1']), 'zaten kayıtlı');
+        $c2 = $this->p->pay($this->tedarikci, '2000', Db::today(), 'cheque', $this->muhasebe, null, ['due_date' => $due, 'number' => 'K2']);
+        $this->assertSame(0, Account::balance((int) $this->tedarikci['id']));
+        $this->assertSame('given', $c1['cheque_status']);
+        // Ekran: müşteri portföyünde görünmez, "verdiğimiz çekler"de görünür; 30 gün uyarısı
+        $this->http('GET', '/cekler', [], $this->muhasebe)->assertOk()->assertDontSee('K1');
+        $this->http('GET', '/cekler?yon=verilen', [], $this->muhasebe)->assertOk()->assertSee('K1')->assertDontSee('30 gün içinde');
+        $this->http('POST', "/cekler/{$c1['id']}", ['sonuc' => 'odendi'], $this->muhasebe)->assertRedirect();
+        $this->assertSame('paid', Db::find('payments', (int) $c1['id'])['cheque_status']);
+        $this->http('POST', "/cekler/{$c2['id']}", ['sonuc' => 'karsiliksiz'], $this->muhasebe)->assertRedirect();
+        $this->assertSame(-2_000_00, Account::balance((int) $this->tedarikci['id']));     // borç geri yazıldı
+        $this->http('POST', "/cekler/{$c2['id']}", ['sonuc' => 'odendi'], $this->muhasebe)->assertSessionHas('error');
+        // Müşteri tahsilatı/çek raporları etkilenmez
+        $this->assertSame(0, (new DashboardService())->daily(Db::today())['collections']);
+    }
+
+    // ---- Tedarikçiye iade ----
+
+    public function test_tedarikciye_iade_stok_cari_ve_kurus(): void
+    {
+        $inv = $this->invoice([
+            ['product_id' => $this->cimento['id'], 'unit' => 'TORBA', 'qty' => '7', 'unit_price' => '251,37', 'discount_pct' => '3.5'],
+            ['product_id' => $this->demir['id'], 'unit' => 'KG', 'qty' => '333', 'unit_price' => '24,11'],
+        ], 'DMR2026000000123', -1, ['type' => 'amount', 'value' => '17.03']);
+        $lines = Db::all('SELECT id FROM invoice_lines WHERE invoice_id = ? ORDER BY id', [(int) $inv['id']]);
+        $r1 = $this->p->returnToSupplier($inv, [$lines[0]['id'] => 2, $lines[1]['id'] => '100.5'], $this->merkez, $this->muhasebe, 'Kusurlu');
+        $r2 = $this->p->returnToSupplier($inv, [$lines[0]['id'] => 5, $lines[1]['id'] => '232.5'], $this->merkez, $this->muhasebe, 'Kusurlu');
+        foreach (['grand_total', 'tax_base_total', 'vat_total', 'gross_total', 'line_discount_total', 'general_discount_total'] as $col) {
+            $this->assertSame((int) $inv[$col], (int) $r1[$col] + (int) $r2[$col], "$col iadelerin toplamı faturaya eşit olmalı");
+        }
+        $this->assertSame(0, Account::balance((int) $this->tedarikci['id']));
+        $this->assertSame(0, Product::stock((int) $this->cimento['id']));
+        $this->assertSame(0, Product::stock((int) $this->demir['id']));
+        $this->assertMatchesRegularExpression('/^DMR2026\d{9}$/', $r1['number']);   // bizim e-Fatura serimiz
+        $this->rejects(fn () => $this->p->returnToSupplier($inv, [$lines[0]['id'] => 1], $this->merkez, $this->muhasebe, 'Tekrar'), 'kalanı');
+    }
+
+    public function test_tedarikciye_iade_stok_yoksa_reddedilir(): void
+    {
+        $inv = $this->invoice([['product_id' => $this->cimento['id'], 'unit' => 'TORBA', 'qty' => '10', 'unit_price' => '250']]);
+        $c = $this->customer(['code' => '120.01.985', 'risk_limit' => 1_000_000_00]);
+        $s = new SalesService();
+        $s->shipAllAndInvoice($s->createOrder($c, [['product_id' => $this->cimento['id'], 'qty' => 8]], $this->patron, $this->merkez), $this->patron);
+        $line = Db::one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [(int) $inv['id']]);
+        $this->rejects(fn () => $this->p->returnToSupplier($inv, [$line['id'] => 5], $this->merkez, $this->muhasebe, 'Kusurlu'), 'yeterli stok yok');
+        $this->p->returnToSupplier($inv, [$line['id'] => 2], $this->merkez, $this->muhasebe, 'Kusurlu');
+        $this->assertSame(0, Product::stock((int) $this->cimento['id']));
+    }
+
+    public function test_iade_e_faturasi_gib_semasina_uygun_ve_atifli(): void
+    {
+        Db::run("UPDATE accounts SET tax_id = '1234567808', tax_id_type = 'VKN', tax_office = 'Sivas', city = 'Sivas', district = 'Merkez' WHERE id = ?", [(int) $this->tedarikci['id']]);
+        $inv = $this->invoice([['product_id' => $this->cimento['id'], 'unit' => 'TORBA', 'qty' => '10', 'unit_price' => '250']], 'ABC2026000000077');
+        $line = Db::one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [(int) $inv['id']]);
+        $this->http('GET', "/faturalar/{$inv['id']}/tedarikci-iade", [], $this->muhasebe)->assertOk();
+        $this->http('POST', "/faturalar/{$inv['id']}/tedarikci-iade", ['qty' => [$line['id'] => 3], 'warehouse_id' => $this->merkez, 'reason' => 'Islak torbalar'], $this->muhasebe)->assertRedirect();
+        $ret = Db::one("SELECT * FROM invoices WHERE direction = 'p_return'");
+        $res = $this->http('GET', "/faturalar/{$ret['id']}/ubl.xml", [], $this->muhasebe)->assertOk();
+        $d = new \DOMDocument();
+        $d->loadXML($res->body());
+        libxml_use_internal_errors(true);
+        $ok = $d->schemaValidate(__DIR__ . '/../fixtures/ubltr-xsd/maindoc/UBL-Invoice-2.1.xsd');
+        $errors = array_map(fn ($e) => trim($e->message), libxml_get_errors());
+        libxml_clear_errors();
+        $this->assertTrue($ok, implode("\n", $errors));
+        $x = new \DOMXPath($d);
+        $x->registerNamespace('cbc', 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2');
+        $x->registerNamespace('cac', 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2');
+        $this->assertSame('IADE', $x->evaluate('string(//cbc:InvoiceTypeCode)'));
+        $this->assertSame('TEMELFATURA', $x->evaluate('string(//cbc:ProfileID)'));
+        $this->assertSame('ABC2026000000077', $x->evaluate('string(//cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID)'));
+        $this->assertSame('IADE', $x->evaluate('string(//cac:BillingReference/cac:InvoiceDocumentReference/cbc:DocumentTypeCode)'));
+        $this->assertSame('1234567808', $x->evaluate('string(//cac:AccountingCustomerParty//cac:PartyIdentification/cbc:ID)'));
+        $this->assertSame('900.00', $x->evaluate('string(//cac:LegalMonetaryTotal/cbc:PayableAmount)'));
+        // Tedarikçinin faturası e-Fatura değilse (16 hane yok) XML üretilmez, anlaşılır mesaj
+        $paper = $this->invoice([['product_id' => $this->cimento['id'], 'unit' => 'TORBA', 'qty' => '1', 'unit_price' => '250']], 'KAGIT-55');
+        $pl = Db::one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [(int) $paper['id']]);
+        $pr = $this->p->returnToSupplier($paper, [$pl['id'] => 1], $this->merkez, $this->muhasebe, 'Kusurlu');
+        $this->http('GET', "/faturalar/{$pr['id']}/ubl.xml", [], $this->muhasebe)->assertRedirect()->assertSessionHas('error');
+        $this->http('POST', "/faturalar/{$inv['id']}/tedarikci-iade", ['qty' => [$line['id'] => 1], 'warehouse_id' => $this->merkez, 'reason' => 'x y z'], $this->user('depo'))->assertForbidden();
     }
 }

@@ -49,6 +49,13 @@ final class UblTrBuilder
         if (!$acc['tax_id'] || !$acc['tax_id_type']) {
             throw new SalesException("{$acc['name']} carisinin VKN/TCKN bilgisi yok veya geçersiz; e-Fatura XML üretilemez. Önce cari kartı düzeltin.");
         }
+        // Tedarikçiye iade: İADE tipi fatura; GİB kuralı (IADEInvioceCheck-1) orijinal faturaya 16 haneli numarayla atıf ister
+        $isReturn = $invoice['direction'] === 'p_return';
+        $original = $isReturn ? Db::find('invoices', (int) $invoice['return_of_id']) : null;
+        if ($isReturn && !preg_match('/^[A-Z0-9]{3}20\d{2}\d{9}$/', (string) $original['supplier_document_no'])) {
+            throw new SalesException("Tedarikçinin faturası ({$original['supplier_document_no']}) e-Fatura numarası biçiminde değil (16 hane). "
+                . 'İade faturası, kâğıt/e-Arşiv olarak entegratör ekranından bu faturaya atıfla düzenlenmeli.');
+        }
 
         $this->doc = new DOMDocument('1.0', 'UTF-8');
         $this->doc->formatOutput = true;
@@ -66,17 +73,24 @@ final class UblTrBuilder
 
         $this->el($root, 'cbc:UBLVersionID', '2.1');
         $this->el($root, 'cbc:CustomizationID', 'TR1.2');
-        $this->el($root, 'cbc:ProfileID', Company::get('einvoice_profile'));
+        $this->el($root, 'cbc:ProfileID', $isReturn ? 'TEMELFATURA' : Company::get('einvoice_profile'));   // İADE yalnız TEMELFATURA
         $this->el($root, 'cbc:ID', $invoice['number']);
         $this->el($root, 'cbc:CopyIndicator', 'false');
         $this->el($root, 'cbc:UUID', $invoice['uuid']);
         $this->el($root, 'cbc:IssueDate', $invoice['issue_date']);
         $this->el($root, 'cbc:IssueTime', date('H:i:s', strtotime($invoice['created_at'])));
-        $this->el($root, 'cbc:InvoiceTypeCode', 'SATIS');
+        $this->el($root, 'cbc:InvoiceTypeCode', $isReturn ? 'IADE' : 'SATIS');
         $this->el($root, 'cbc:Note', 'Yalnız ' . AmountInWords::tl((int) $invoice['grand_total']));
-        $this->el($root, 'cbc:Note', 'Vade tarihi: ' . date('d.m.Y', strtotime($invoice['due_date'])));
+        $this->el($root, 'cbc:Note', $isReturn ? 'İade nedeni: ' . $invoice['return_reason'] : 'Vade tarihi: ' . date('d.m.Y', strtotime($invoice['due_date'])));
         $this->el($root, 'cbc:DocumentCurrencyCode', 'TRY');
         $this->el($root, 'cbc:LineCountNumeric', (string) count($lines));
+        if ($isReturn) {
+            // UBL 2.1 sırası: LineCountNumeric -> ... -> BillingReference -> ... -> Signature
+            $ref = $this->el($this->el($root, 'cac:BillingReference'), 'cac:InvoiceDocumentReference');
+            $this->el($ref, 'cbc:ID', $original['supplier_document_no']);
+            $this->el($ref, 'cbc:IssueDate', $original['issue_date']);
+            $this->el($ref, 'cbc:DocumentTypeCode', 'IADE');
+        }
 
         $this->signature($root);
         $this->party($this->el($root, 'cac:AccountingSupplierParty'), [

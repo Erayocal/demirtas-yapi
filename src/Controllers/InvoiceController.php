@@ -77,8 +77,8 @@ final class InvoiceController
     public function ubl(Request $r): Response
     {
         $invoice = Db::find('invoices', (int) $r->param('id')) ?? throw new HttpException(404);
-        // İade belgesi e-Fatura olarak satıcıdan kesilmez (alıcı iade faturası düzenler / entegratör üzerinden)
-        if ($invoice['direction'] !== 'sales') throw new HttpException(404);
+        // Satış faturası ve tedarikçiye iade faturamız (İADE tipi) XML üretir. Müşteri iadesinin faturasını müşteri düzenler; alış faturası tedarikçinindir.
+        if (!in_array($invoice['direction'], ['sales', 'p_return'], true)) throw new HttpException(404);
         return Response::download((new UblTrBuilder())->build($invoice), "{$invoice['number']}.xml", 'application/xml; charset=utf-8');
     }
 }

@@ -75,6 +75,9 @@ $limit = $account['risk_limit'] === null ? null : (int) $account['risk_limit'];
             <div class="grid grid-cols-2 gap-2"><input name="amount" class="input" placeholder="Tutar (TL)" inputmode="decimal" required>
                 <input type="date" name="date" class="input" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>" required>
                 <select name="method" class="input col-span-2"><?php foreach (\App\Services\PurchaseService::PAYMENT_METHODS as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select>
+                <input name="cheque_number" class="input" placeholder="Çek no (kendi çekimizse)" maxlength="50">
+                <input name="cheque_due_date" type="date" class="input" title="Çek vadesi">
+                <input name="cheque_bank" class="input col-span-2" placeholder="Banka (kendi çekimizse)" maxlength="100">
                 <input name="description" class="input col-span-2" placeholder="Açıklama (isteğe bağlı)" maxlength="255"></div>
             <button class="btn-primary">Ödemeyi kaydet</button>
         </form>

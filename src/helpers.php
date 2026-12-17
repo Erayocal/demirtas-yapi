@@ -79,7 +79,7 @@ function route(string $name, mixed $param = null, array $query = []): string
         'import.index' => '/aktarim-raporu', 'import.download' => '/aktarim-raporu.xlsx',
         'assistant.index' => '/asistan', 'assistant.ask' => '/asistan', 'assistant.clear' => '/asistan/temizle',
         'invoices.return' => '/faturalar/{}/iade', 'invoices.slip' => '/faturalar/{}/gider-pusulasi.pdf', 'purchases.index' => '/alis-faturalari', 'purchases.create' => '/alis-faturalari/yeni',
-        'purchases.store' => '/alis-faturalari', 'purchases.pay' => '/cariler/{}/odeme', 'audit.index' => '/islem-kaydi', 'backup' => '/yedek', 'users.index' => '/kullanicilar', 'users.create' => '/kullanicilar/yeni', 'users.store' => '/kullanicilar',
+        'purchases.store' => '/alis-faturalari', 'purchases.pay' => '/cariler/{}/odeme', 'purchases.return' => '/faturalar/{}/tedarikci-iade', 'audit.index' => '/islem-kaydi', 'backup' => '/yedek', 'users.index' => '/kullanicilar', 'users.create' => '/kullanicilar/yeni', 'users.store' => '/kullanicilar',
         'users.edit' => '/kullanicilar/{}/duzenle', 'users.update' => '/kullanicilar/{}', 'password.edit' => '/parola', 'password.update' => '/parola',
     ];
     $path = $map[$name] ?? throw new \InvalidArgumentException("Bilinmeyen route: $name");

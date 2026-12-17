@@ -2,7 +2,7 @@
 
 Değerlendirmede %100 iskonto ile bedelsiz satış yapılabildiği ve toplam 4 önemli hata olduğu bildirildi. Bildirilen hatayı düzelttikten sonra
 benzer açıkları bulmak için tüm para, stok, yetki ve girdi akışlarını yeniden taradım. Bulunan her sorun için önce hatayı gösteren
-bir test yazdım, sonra düzelttim. Testler 112'den 186'ya çıktı (1.974 doğrulama); hepsi her push'ta MySQL 8.4 ve MariaDB 11.4 üzerinde çalışıyor.
+bir test yazdım, sonra düzelttim. Testler 112'den 190'a çıktı (2.044 doğrulama); hepsi her push'ta MySQL 8.4 ve MariaDB 11.4 üzerinde çalışıyor.
 
 ## A. Hesap ve fiyat hataları
 
@@ -60,11 +60,12 @@ Ayrıca: stok yetersizken alınan siparişte ve bakiyeden fazla tahsilatta (avan
 | 26 | **Mobilde tahsilat yoktu** | Nakit/havale/kart/çek; çevrimdışı kuyruk; aynı tahsilat iki kez kaydedilmez | `MobilePaymentTest`, mobil `queue.test` |
 | 27 | **Veri yedeği yoktu** | Patron parola teyidiyle tam SQL yedeği indirir (işlem kaydında); boş veritabanına geri yükleme testi otomatik | `BackupTest` |
 | 28 | Kod içi PHP uyarıları (ör. tanımsız değişken) sessizce yanlış veri yazabilirdi | Uyarılar hataya çevrilir, işlem geri alınır; testler uyarıda da başarısız olur. **Bu kural yeni eklenen iade kodunda gerçek bir hatayı yakaladı.** | tüm testler |
+| 30 | **Tedarikçiye kendi çekimizle ödeme yoktu** | Verilen çek: vade/no zorunlu, aynı no tekrar girilemez; "Verdiğimiz çekler" listesi, 30 gün içinde ödenecek tutar uyarısı; ödendi / karşılıksız kaldı (borç geri yazılır) | `PurchaseAndReturnDocsTest` |
+| 31 | **Tedarikçiye iade yoktu** | Bizim İADE tipi e-Faturamız: tedarikçinin faturasına 16 haneli numarayla atıf (GİB kuralı IADEInvioceCheck-1), TEMELFATURA, GİB XSD'sine karşı otomatik doğrulanıyor; stok yetersizse iade edilemez; tam iade kuruşu kuruşuna sıfırlar | aynı |
 | 29 | Bağımlılık güvenliği izlenmiyordu | Her push'ta `composer audit` (bilinen açık varsa derleme düşer); PHPMailer güvenli sürümde (7.5) | CI |
 
 ## Hâlâ yapılmayanlar (dürüst liste)
 
 - e-Fatura imzası ve GİB'e gönderim: özel entegratör sözleşmesi gerektirir (XML hazır ve şemaya göre doğrulanıyor).
 - E-posta için firmanın SMTP bilgileri girilmeli (girilene kadar ilgili ekranlar bunu açıkça söyler).
-- Tedarikçiye verilen kendi çekimiz ve tedarikçiye mal iadesi.
 - Mobil uygulamanın Play Store imzası (firmanın anahtarıyla).

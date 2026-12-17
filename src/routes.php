@@ -95,6 +95,8 @@ $r->get('/alis-faturalari', [PurchaseController::class, 'index'], $auth('can:pur
 $r->get('/alis-faturalari/yeni', [PurchaseController::class, 'create'], $auth('can:purchases.manage'));
 $r->post('/alis-faturalari', [PurchaseController::class, 'store'], $auth('can:purchases.manage'));
 $r->post('/cariler/{id}/odeme', [PurchaseController::class, 'pay'], $auth('can:purchases.manage'));
+$r->get('/faturalar/{id}/tedarikci-iade', [PurchaseController::class, 'returnForm'], $auth('can:purchases.manage'));
+$r->post('/faturalar/{id}/tedarikci-iade', [PurchaseController::class, 'storeReturn'], $auth('can:purchases.manage'));
 
 // Dövizli tedarikçi (EUR) + TCMB kurları
 $r->post('/cariler/{id}/doviz-fatura', [FxController::class, 'purchase'], $auth('can:payments.manage'));

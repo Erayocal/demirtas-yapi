@@ -22,7 +22,7 @@ use App\Models\Product;
  */
 final class PurchaseService
 {
-    public const PAYMENT_METHODS = ['cash' => 'Nakit', 'transfer' => 'Havale/EFT', 'card' => 'Kredi kartı'];
+    public const PAYMENT_METHODS = ['cash' => 'Nakit', 'transfer' => 'Havale/EFT', 'card' => 'Kredi kartı', 'cheque' => 'Kendi çekimiz'];
 
     public function __construct(private readonly InvoiceCalculator $calc = new InvoiceCalculator()) {}
 
@@ -118,7 +118,8 @@ final class PurchaseService
         });
     }
 
-    public function pay(array $supplier, string $amount, string $date, string $method, array $by, ?string $description = null): array
+    /** @param array{due_date?:string, bank?:string, number?:string} $cheque kendi çekimizle ödemede zorunlu */
+    public function pay(array $supplier, string $amount, string $date, string $method, array $by, ?string $description = null, array $cheque = []): array
     {
         $this->assertTlSupplier($supplier);
         if (!isset(self::PAYMENT_METHODS[$method])) throw new SalesException('Geçersiz ödeme şekli');
@@ -128,20 +129,140 @@ final class PurchaseService
         if ($kurus <= 0) throw new SalesException('Tutar pozitif olmalı');
         if ($kurus > Product::MAX_PRICE_KURUS) throw new SalesException('Tutar çok büyük, lütfen kontrol edin');
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > Db::today()) throw new SalesException('Ödeme tarihi bugünden sonra olamaz');
+        $isCheque = $method === 'cheque';
+        if ($isCheque) {
+            $due = trim((string) ($cheque['due_date'] ?? ''));
+            $no = trim((string) ($cheque['number'] ?? ''));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) || $due < $date) throw new SalesException('Çek vadesi ödeme tarihinden önce olamaz');
+            if ($due > date('Y-m-d', strtotime("$date +2 years"))) throw new SalesException('Çek vadesi 2 yıldan uzun olamaz');
+            if ($no === '' || mb_strlen($no) > 50) throw new SalesException('Çek no zorunlu');
+            if (Db::value("SELECT id FROM payments WHERE direction = 'out' AND method = 'cheque' AND cheque_number = ?", [$no])) {
+                throw new SalesException("$no numaralı kendi çekimiz zaten kayıtlı");
+            }
+        }
 
-        return Db::transaction(function () use ($supplier, $kurus, $date, $method, $by, $description) {
+        return Db::transaction(function () use ($supplier, $kurus, $date, $method, $by, $description, $isCheque, $cheque) {
             $number = DocumentNumber::formatted('payment_out', 'ODM', (int) substr($date, 0, 4));
             $id = Db::insert('payments', [
                 'number' => $number, 'account_id' => (int) $supplier['id'], 'direction' => 'out', 'method' => $method, 'date' => $date,
                 'amount' => $kurus, 'currency' => 'TRY', 'description' => $description ? mb_substr(trim($description), 0, 255) : 'Tedarikçi ödemesi',
+                'cheque_due_date' => $isCheque ? $cheque['due_date'] : null, 'cheque_bank' => $isCheque ? (trim((string) ($cheque['bank'] ?? '')) ?: null) : null,
+                'cheque_number' => $isCheque ? trim((string) $cheque['number']) : null, 'cheque_status' => $isCheque ? 'given' : null,
                 'user_id' => (int) $by['id'],
             ]);
             Db::insert('account_transactions', [
                 'account_id' => (int) $supplier['id'], 'date' => $date, 'due_date' => $date, 'type' => 'payment_out',
                 'document_type' => 'payment', 'document_id' => $id,
-                'description' => self::PAYMENT_METHODS[$method] . " ödeme $number", 'debit' => $kurus, 'credit' => 0, 'user_id' => (int) $by['id'],
+                'description' => self::PAYMENT_METHODS[$method] . " ödeme $number" . ($isCheque ? " (çek {$cheque['number']}, vade {$cheque['due_date']})" : ''),
+                'debit' => $kurus, 'credit' => 0, 'user_id' => (int) $by['id'],
             ]);
             return Db::find('payments', $id);
+        });
+    }
+
+    /** Kendi çekimiz vadesinde bankadan ödendi / karşılıksız çıktı (karşılıksız: tedarikçiye borç geri yazılır). */
+    public function settleGivenCheque(array $payment, bool $paid, array $by): array
+    {
+        return Db::transaction(function () use ($payment, $paid, $by) {
+            $payment = Db::find('payments', (int) $payment['id'], true);
+            if ($payment['direction'] !== 'out' || $payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'given') throw new SalesException('Bekleyen verilmiş çek değil');
+            $payment = Db::update('payments', (int) $payment['id'], ['cheque_status' => $paid ? 'paid' : 'bounced']);
+            if (!$paid) {
+                Db::insert('account_transactions', [
+                    'account_id' => (int) $payment['account_id'], 'date' => Db::today(), 'due_date' => Db::today(), 'type' => 'cheque_bounced',
+                    'document_type' => 'payment', 'document_id' => (int) $payment['id'],
+                    'description' => "Karşılıksız kalan kendi çekimiz {$payment['cheque_number']} ({$payment['number']})",
+                    'debit' => 0, 'credit' => (int) $payment['amount'], 'user_id' => (int) $by['id'],
+                ]);
+            }
+            return $payment;
+        });
+    }
+
+    /**
+     * Tedarikçiye mal iadesi. Bizim düzenlediğimiz İADE faturasıdır (GİB fatura numarası serimizden), UBL-TR "IADE" tipi,
+     * tedarikçinin faturasına atıfla. Miktar faturadaki kalanı ve depodaki stoğu aşamaz; tutar orijinal satırdan oransal
+     * (tam iade alış faturasını kuruşu kuruşuna sıfırlar); stok çıkar; tedarikçi carisi BORÇLANIR (borcumuz azalır).
+     * @param array<int, string|int|float> $quantities alış faturası satır id => iade miktarı (satırdaki birimde)
+     */
+    public function returnToSupplier(array $purchase, array $quantities, int $warehouseId, array $by, string $reason): array
+    {
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 3) throw new SalesException('İade gerekçesi yazın');
+        if (($purchase['direction'] ?? '') !== 'purchase') throw new SalesException('Yalnızca alış faturası tedarikçiye iade edilebilir');
+        if (!Db::one('SELECT id FROM warehouses WHERE id = ?', [$warehouseId])) throw new SalesException('Depo bulunamadı');
+
+        return Db::transaction(function () use ($purchase, $quantities, $warehouseId, $by, $reason) {
+            Db::find('invoices', (int) $purchase['id'], true);
+            $supplier = Db::find('accounts', (int) $purchase['account_id']);
+            $date = Db::today();
+            $rows = [];
+            foreach ($quantities as $lineId => $qty) {
+                $qty = trim(str_replace(',', '.', (string) $qty));
+                if ($qty === '' || (float) $qty <= 0) continue;
+                if (!preg_match('/^\d{1,7}(\.\d{1,3})?$/', $qty)) throw new SalesException('İade miktarı geçersiz');
+                $line = Db::one('SELECT * FROM invoice_lines WHERE id = ? AND invoice_id = ?', [(int) $lineId, (int) $purchase['id']])
+                    ?? throw new SalesException('Fatura satırı bulunamadı');
+                $product = Db::find('products', (int) $line['product_id'], true);
+                $prev = Db::one('SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(tax_base), 0) AS base, COALESCE(SUM(vat), 0) AS vat,
+                    COALESCE(SUM(gross), 0) AS gross, COALESCE(SUM(line_discount), 0) AS ld, COALESCE(SUM(general_discount_share), 0) AS gd
+                    FROM invoice_lines WHERE return_of_line_id = ?', [(int) $line['id']]);
+                $left = (int) $line['qty'] - (int) $prev['qty'];
+                $rq = Quantity::toMilli($qty);
+                if ($rq > $left) throw new SalesException("{$product['code']}: iade miktarı faturadaki kalanı (" . Quantity::fromMilli($left) . " {$line['unit']}) aşıyor");
+                $base = Product::converter($product)->convert($rq, $line['unit'], $product['unit']);
+                if ($base <= 0) throw new SalesException("{$product['code']}: iade miktarı geçersiz");
+                if ($rq !== $left) Product::assertWholeQuantity($product, $line['unit'], $rq, $base);
+                $stock = Product::stock((int) $product['id'], $warehouseId);
+                if ($base > $stock) throw new SalesException("{$product['code']}: depoda yeterli stok yok (mevcut " . Quantity::fromMilli($stock) . " {$product['unit']})");
+                $full = $rq === $left;
+                $part = fn (string $col, string $prevCol) => $full ? (int) $line[$col] - (int) $prev[$prevCol] : Money::divRound((int) $line[$col] * $rq, (int) $line['qty']);
+                $rows[] = ['line' => $line, 'product' => $product, 'qty' => $rq, 'base' => $base, 'gross' => $part('gross', 'gross'),
+                    'line_discount' => $part('line_discount', 'ld'), 'general_discount_share' => $part('general_discount_share', 'gd'),
+                    'tax_base' => $part('tax_base', 'base'), 'vat' => $part('vat', 'vat')];
+            }
+            if (!$rows) throw new SalesException('İade edilecek miktar girilmedi');
+
+            $sum = fn (string $k) => array_sum(array_column($rows, $k));
+            $byRate = [];
+            foreach ($rows as $r) {
+                $rate = (int) $r['line']['vat_rate'];
+                $byRate[$rate] ??= ['base' => 0, 'vat' => 0];
+                $byRate[$rate]['base'] += $r['tax_base'];
+                $byRate[$rate]['vat'] += $r['vat'];
+            }
+            ksort($byRate);
+            $grand = $sum('tax_base') + $sum('vat');
+            $number = DocumentNumber::invoice((int) substr($date, 0, 4));     // bizim e-Fatura serimiz (İADE tipi)
+            $id = Db::insert('invoices', [
+                'number' => $number, 'uuid' => uuid4(), 'direction' => 'p_return', 'account_id' => (int) $purchase['account_id'],
+                'issue_date' => $date, 'due_date' => $date, 'currency' => 'TRY',
+                'gross_total' => $sum('gross'), 'line_discount_total' => $sum('line_discount'), 'general_discount_total' => $sum('general_discount_share'),
+                'tax_base_total' => $sum('tax_base'), 'vat_total' => $sum('vat'), 'grand_total' => $grand, 'vat_breakdown' => json_encode($byRate),
+                'return_of_id' => (int) $purchase['id'], 'return_reason' => mb_substr($reason, 0, 255),
+                'return_document_type' => 'invoice', 'return_document_no' => $number, 'user_id' => (int) $by['id'],
+            ]);
+            foreach ($rows as $r) {
+                $l = $r['line'];
+                Db::insert('invoice_lines', [
+                    'invoice_id' => $id, 'product_id' => (int) $l['product_id'], 'unit' => $l['unit'], 'qty' => $r['qty'],
+                    'unit_price' => (int) $l['unit_price'], 'discount_bp' => (int) $l['discount_bp'], 'vat_rate' => (int) $l['vat_rate'],
+                    'gross' => $r['gross'], 'line_discount' => $r['line_discount'], 'general_discount_share' => $r['general_discount_share'],
+                    'tax_base' => $r['tax_base'], 'vat' => $r['vat'], 'unit_cost' => null, 'return_of_line_id' => (int) $l['id'],
+                ]);
+                Db::insert('stock_movements', [
+                    'product_id' => (int) $l['product_id'], 'warehouse_id' => $warehouseId, 'qty' => -$r['base'], 'type' => 'purchase_return',
+                    'moved_at' => Db::now(), 'document_type' => 'p_return', 'document_id' => $id,
+                    'note' => "Tedarikçiye iade $number ({$supplier['name']})", 'user_id' => (int) $by['id'],
+                ]);
+            }
+            Db::insert('account_transactions', [
+                'account_id' => (int) $purchase['account_id'], 'date' => $date, 'due_date' => $date, 'type' => 'purchase_return',
+                'document_type' => 'invoice', 'document_id' => $id,
+                'description' => "İade faturası $number (alış {$purchase['supplier_document_no']}): " . mb_substr($reason, 0, 100),
+                'debit' => $grand, 'credit' => 0, 'user_id' => (int) $by['id'],
+            ]);
+            return Db::find('invoices', $id);
         });
     }
 

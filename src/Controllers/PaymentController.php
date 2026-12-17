@@ -47,16 +47,26 @@ final class PaymentController
 
     public function cheques(Request $r): Response
     {
-        $status = (string) $r->input('durum', 'portfolio');
-        $sql = "SELECT p.*, a.name AS account_name FROM payments p JOIN accounts a ON a.id = p.account_id WHERE p.method = 'cheque'";
-        $params = [];
-        if ($status !== 'hepsi' && isset(Payment::CHEQUE_STATUSES[$status])) { $sql .= ' AND p.cheque_status = ?'; $params[] = $status; }
-        return View::page('payments/cheques', ['cheques' => Paginator::query($sql . ' ORDER BY p.cheque_due_date, p.id', $params), 'status' => $status]);
+        // Müşteri çekleri (portföy) ve tedarikçiye verdiğimiz kendi çeklerimiz ayrı listelenir
+        $dir = $r->input('yon') === 'verilen' ? 'out' : 'in';
+        $labels = $dir === 'out' ? Payment::GIVEN_CHEQUE_STATUSES : Payment::CHEQUE_STATUSES;
+        $status = (string) $r->input('durum', $dir === 'out' ? 'given' : 'portfolio');
+        $sql = "SELECT p.*, a.name AS account_name FROM payments p JOIN accounts a ON a.id = p.account_id WHERE p.method = 'cheque' AND p.direction = ?";
+        $params = [$dir];
+        if ($status !== 'hepsi' && isset($labels[$status])) { $sql .= ' AND p.cheque_status = ?'; $params[] = $status; }
+        return View::page('payments/cheques', ['cheques' => Paginator::query($sql . ' ORDER BY p.cheque_due_date, p.id', $params), 'status' => $status,
+            'dir' => $dir, 'labels' => $labels,
+            'givenDue' => Db::int("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE direction = 'out' AND method = 'cheque' AND cheque_status = 'given'
+                AND cheque_due_date <= ?", [date('Y-m-d', strtotime(Db::today() . ' +30 days'))])]);
     }
 
     public function settle(Request $r): Response
     {
         $payment = Db::find('payments', (int) $r->param('id')) ?? throw new HttpException(404);
+        if ($payment['direction'] === 'out') {
+            (new \App\Services\PurchaseService())->settleGivenCheque($payment, $r->input('sonuc') === 'odendi', Auth::user());
+            return Response::back()->with('ok', 'Çek durumu güncellendi.');
+        }
         (new SalesService())->settleCheque($payment, $r->input('sonuc') === 'tahsil', Auth::user());
         return Response::back()->with('ok', 'Çek durumu güncellendi.');
     }
