@@ -2,7 +2,7 @@
 
 Değerlendirmede %100 iskonto ile bedelsiz satış yapılabildiği ve toplam 4 önemli hata olduğu bildirildi. Bildirilen hatayı düzelttikten sonra
 benzer açıkları bulmak için tüm para, stok, yetki ve girdi akışlarını yeniden taradım. Bulunan her sorun için önce hatayı gösteren
-bir test yazdım, sonra düzelttim. Testler 112'den 166'ya çıktı (1.610 doğrulama); hepsi her push'ta MySQL 8.4 ve MariaDB 11.4 üzerinde çalışıyor.
+bir test yazdım, sonra düzelttim. Testler 112'den 186'ya çıktı (1.974 doğrulama); hepsi her push'ta MySQL 8.4 ve MariaDB 11.4 üzerinde çalışıyor.
 
 ## A. Hesap ve fiyat hataları
 
@@ -48,8 +48,23 @@ Ayrıca: stok yetersizken alınan siparişte ve bakiyeden fazla tahsilatta (avan
 - **Muhasebe değişmezleri:** Her senaryodan sonra kontrol edilir: negatif stok yok; sıfır tutarlı sipariş/fatura yok; fatura toplamı = satırlarının toplamı = cariye yazılan tutar; iade, faturadaki miktarı aşamaz.
 - **Kuruş testi:** İskontolu, iki KDV oranlı, tutar genel iskontolu bir fatura üç parçada iade edilir; iadelerin toplamı faturaya kuruşu kuruşuna eşittir.
 
+## D. Canlıya hazırlık: tamamlanan eksikler
+
+| # | Eksik | Eklenen | Test |
+|---|---|---|---|
+| 21 | **TL alış faturası yoktu** (tedarikçi borcu oluşmuyordu) | Tedarikçi alış faturası: KDV dahil alacak, isteğe bağlı stok girişi, maliyet güncellemesi (iskontolu, temel birim başına), aynı tedarikçi fatura no tekrarı engeli | `PurchaseAndReturnDocsTest` |
+| 22 | **Tedarikçiye TL ödeme yoktu** | Nakit/havale/kart ödeme; fazla ödeme avans olarak uyarılır | aynı |
+| 23 | **İade belgesi mevzuata uygun değildi** | Mükellef müşteri: onun düzenlediği iade faturasının numarası kaydedilir (tekrar girilemez). Mükellef olmayan: sistem gider pusulası numarası ve yazdırılabilir PDF üretir. (Satıcının iade e-Faturası kesmesi yanlış olacağı için yapılmadı.) | aynı |
+| 24 | **Parolamı unuttum yoktu** | E-posta ile sıfırlama: 32 bayt rastgele anahtar, veritabanında yalnız özeti, 60 dk, tek kullanımlık; kayıtlı olmayan adres için de aynı yanıt; bağlantı Host başlığından değil `APP_URL`'den; sıfırlama mobil oturumları kapatır | `MailFlowsTest` |
+| 25 | **Ekstre e-postayla gönderilemiyordu** | PDF ekli mutabakat e-postası; işlem kaydına yazılır | aynı |
+| 26 | **Mobilde tahsilat yoktu** | Nakit/havale/kart/çek; çevrimdışı kuyruk; aynı tahsilat iki kez kaydedilmez | `MobilePaymentTest`, mobil `queue.test` |
+| 27 | **Veri yedeği yoktu** | Patron parola teyidiyle tam SQL yedeği indirir (işlem kaydında); boş veritabanına geri yükleme testi otomatik | `BackupTest` |
+| 28 | Kod içi PHP uyarıları (ör. tanımsız değişken) sessizce yanlış veri yazabilirdi | Uyarılar hataya çevrilir, işlem geri alınır; testler uyarıda da başarısız olur. **Bu kural yeni eklenen iade kodunda gerçek bir hatayı yakaladı.** | tüm testler |
+| 29 | Bağımlılık güvenliği izlenmiyordu | Her push'ta `composer audit` (bilinen açık varsa derleme düşer); PHPMailer güvenli sürümde (7.5) | CI |
+
 ## Hâlâ yapılmayanlar (dürüst liste)
 
-- TL alış faturası (tedarikçi cari hesabı); mal kabul stoğu ve maliyeti günceller ama tedarikçiye borç yazmaz.
-- İade belgesinin e-Fatura (İADE tipi) XML'i; e-Fatura imzası ve GİB'e gönderim (entegratör).
-- Parola sıfırlama e-postası (patron ekrandan yeni parola verir).
+- e-Fatura imzası ve GİB'e gönderim: özel entegratör sözleşmesi gerektirir (XML hazır ve şemaya göre doğrulanıyor).
+- E-posta için firmanın SMTP bilgileri girilmeli (girilene kadar ilgili ekranlar bunu açıkça söyler).
+- Tedarikçiye verilen kendi çekimiz ve tedarikçiye mal iadesi.
+- Mobil uygulamanın Play Store imzası (firmanın anahtarıyla).

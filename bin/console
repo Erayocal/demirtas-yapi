@@ -45,6 +45,10 @@ function migrate(): void
     $add = [
         ['invoices', 'return_of_id', 'bigint(20) unsigned DEFAULT NULL AFTER `status`'],
         ['invoices', 'return_reason', 'varchar(255) DEFAULT NULL AFTER `return_of_id`'],
+        ['invoices', 'return_document_type', 'varchar(20) DEFAULT NULL AFTER `return_reason`'],
+        ['invoices', 'return_document_no', 'varchar(50) DEFAULT NULL AFTER `return_document_type`'],
+        ['invoices', 'supplier_document_no', 'varchar(50) DEFAULT NULL AFTER `return_document_no`'],
+        ['payments', 'client_uuid', 'char(36) DEFAULT NULL AFTER `description`, ADD UNIQUE KEY `payments_client_uuid_unique` (`client_uuid`)'],
         ['invoice_lines', 'return_of_line_id', 'bigint(20) unsigned DEFAULT NULL, ADD KEY `invoice_lines_return_of_line_id_index` (`return_of_line_id`)'],
     ];
     foreach ($add as [$table, $col, $def]) {
@@ -85,6 +89,11 @@ switch ($cmd) {
         $out = $opt('report') ?? 'aktarim_raporu.xlsx';
         (new ImportReportExporter())->export($r['cari'], $r['products'], $r['summary'], $out, LegacyImportService::ASSUMPTIONS);
         echo "Aktarım raporu: $out (import_runs #{$r['run_id']})\n";
+        break;
+
+    case 'backup':
+        // php bin/console backup > yedek.sql
+        foreach ((new \App\Services\BackupService())->dump() as $chunk) echo $chunk;
         break;
 
     case 'demo-activity':

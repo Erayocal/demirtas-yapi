@@ -63,7 +63,7 @@ function route(string $name, mixed $param = null, array $query = []): string
 {
     static $map = [
         'landing' => '/', 'landing.demo' => '/demo-talep', 'landing.thanks' => '/demo-tesekkurler', 'landing.requests' => '/demo-talepleri',
-        'login' => '/login', 'logout' => '/logout', 'home' => '/baslangic', 'dashboard' => '/panel',
+        'accounts.statement.send' => '/cariler/{}/ekstre-gonder', 'login' => '/login', 'password.request' => '/parolami-unuttum', 'password.reset' => '/parola-sifirla', 'logout' => '/logout', 'home' => '/baslangic', 'dashboard' => '/panel',
         'accounts.index' => '/cariler', 'accounts.show' => '/cariler/{}', 'accounts.create' => '/cariler/yeni', 'accounts.store' => '/cariler',
         'accounts.edit' => '/cariler/{}/duzenle', 'accounts.update' => '/cariler/{}', 'accounts.statement' => '/cariler/{}/ekstre.pdf',
         'reports.aging' => '/raporlar/yaslandirma',
@@ -78,7 +78,8 @@ function route(string $name, mixed $param = null, array $query = []): string
         'payments.create' => '/tahsilat/yeni', 'payments.store' => '/tahsilat', 'cheques.index' => '/cekler', 'cheques.settle' => '/cekler/{}',
         'import.index' => '/aktarim-raporu', 'import.download' => '/aktarim-raporu.xlsx',
         'assistant.index' => '/asistan', 'assistant.ask' => '/asistan', 'assistant.clear' => '/asistan/temizle',
-        'invoices.return' => '/faturalar/{}/iade', 'audit.index' => '/islem-kaydi', 'users.index' => '/kullanicilar', 'users.create' => '/kullanicilar/yeni', 'users.store' => '/kullanicilar',
+        'invoices.return' => '/faturalar/{}/iade', 'invoices.slip' => '/faturalar/{}/gider-pusulasi.pdf', 'purchases.index' => '/alis-faturalari', 'purchases.create' => '/alis-faturalari/yeni',
+        'purchases.store' => '/alis-faturalari', 'purchases.pay' => '/cariler/{}/odeme', 'audit.index' => '/islem-kaydi', 'backup' => '/yedek', 'users.index' => '/kullanicilar', 'users.create' => '/kullanicilar/yeni', 'users.store' => '/kullanicilar',
         'users.edit' => '/kullanicilar/{}/duzenle', 'users.update' => '/kullanicilar/{}', 'password.edit' => '/parola', 'password.update' => '/parola',
     ];
     $path = $map[$name] ?? throw new \InvalidArgumentException("Bilinmeyen route: $name");

@@ -62,6 +62,33 @@ final class AccountController
     {
         $account = Account::find((int) $r->param('id')) ?? throw new HttpException(404);
         [$from, $to] = $this->period($r);
+        return Response::download($this->statementPdfBytes($account, $from, $to), "ekstre-{$account['code']}-$to.pdf", 'application/pdf');
+    }
+
+    /** Ekstreyi PDF eki olarak carinin e-postasına (veya girilen adrese) gönderir; işlem kaydına yazılır. */
+    public function sendStatement(Request $r): Response
+    {
+        $account = Account::find((int) $r->param('id')) ?? throw new HttpException(404);
+        [$from, $to] = $this->period($r);
+        $email = trim((string) $r->input('email', '')) ?: (string) $account['email'];
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ValidationException(['email' => 'Geçerli bir e-posta adresi girin (cari kartında e-posta yok).']);
+        if (!\App\Core\Mailer::configured()) throw new \App\Services\SalesException('E-posta gönderimi yapılandırılmamış (MAIL_* ayarları). Ekstreyi PDF olarak indirip gönderebilirsiniz.');
+        $balance = (new ReceivablesService())->statement($account, $from, $to)['closing'];
+        try {
+            \App\Core\Mailer::send($email, "Cari hesap ekstresi · {$account['name']}",
+                '<p>Sayın ' . e($account['name']) . ',</p><p>' . e(\App\Support\Fmt::date($from)) . ' – ' . e(\App\Support\Fmt::date($to))
+                . ' dönemine ait cari hesap ekstreniz ektedir. Dönem sonu bakiyesi: <b>' . e(\App\Support\Fmt::balance($balance)) . '</b>.</p>'
+                . '<p>Mutabık değilseniz lütfen bu e-postayı yanıtlayın.</p><p>' . e(\App\Support\Company::get('name')) . '</p>',
+                [['name' => "ekstre-{$account['code']}-$to.pdf", 'content' => $this->statementPdfBytes($account, $from, $to), 'type' => 'application/pdf']]);
+        } catch (\RuntimeException $e) {
+            throw new \App\Services\SalesException($e->getMessage());
+        }
+        \App\Core\Audit::record('statement_sent', 'accounts', (int) $account['id'], null, ['e-posta' => $email, 'dönem' => "$from / $to"]);
+        return Response::back()->with('ok', "Ekstre $email adresine gönderildi.");
+    }
+
+    private function statementPdfBytes(array $account, string $from, string $to): string
+    {
         $html = View::render('accounts/statement_pdf', [
             'account' => $account, 'statement' => (new ReceivablesService())->statement($account, $from, $to), 'from' => $from, 'to' => $to,
         ], null);
@@ -69,7 +96,7 @@ final class AccountController
         $pdf->loadHtml($html, 'UTF-8');
         $pdf->setPaper('A4');
         $pdf->render();
-        return Response::download($pdf->output(), "ekstre-{$account['code']}-$to.pdf", 'application/pdf');
+        return (string) $pdf->output();
     }
 
     public function create(Request $r): Response
@@ -150,7 +177,8 @@ final class AccountController
     {
         $from = (string) $r->input('from', (date('Y') - 1) . '-01-01');
         $to = (string) $r->input('to', date('Y-m-d'));
-        foreach ([$from, $to] as $d) if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) throw new HttpException(404);
+        foreach ([$from, $to] as $d) if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) || !strtotime($d)) throw new HttpException(404);
+        if ($from > $to) throw new HttpException(404);
         return [$from, $to];
     }
 }

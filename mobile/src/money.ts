@@ -115,3 +115,12 @@ export function searchKey(s: string): string {
   return s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLowerCase('tr-TR')
     .replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' } as Record<string, string>)[c]);
 }
+
+/** "1250,50" | "1250.5" -> 125050 kuruş. Binlik ayıracı kabul edilmez (yanlış okunmasın). Geçersizse null */
+export function parseTl(s: string): number | null {
+  const t = (s || '').trim().replace(',', '.');
+  if (!/^\d{1,10}(\.\d{1,2})?$/.test(t)) return null;
+  const [i, f = ''] = t.split('.');
+  const k = Number(i) * 100 + Number((f + '00').slice(0, 2));
+  return k > 0 ? k : null;
+}

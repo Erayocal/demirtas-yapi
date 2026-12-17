@@ -33,6 +33,7 @@ $errors = Session::flashed('_errors', []);
                 ['reports.aging', 'reports.aging', 'Yaşlandırma'],
                 ['payments.create', 'payments.manage', 'Tahsilat Gir'],
                 ['cheques.index', 'payments.manage', 'Çek Portföyü'],
+                ['purchases.index', 'purchases.manage', 'Alış Faturaları'],
                 ['fx.rates', 'rates.view', 'Döviz & TCMB Kurları'],
                 ['products.index', 'products.view', 'Ürünler & Stok'],
                 ['stock.critical', 'stock.view', 'Kritik Stok'],
@@ -40,6 +41,7 @@ $errors = Session::flashed('_errors', []);
                 ['landing.requests', 'dashboard.view', 'Kalfa Demo Talepleri'],
                 ['audit.index', 'audit.view', 'İşlem Kaydı'],
                 ['users.index', 'users.manage', 'Kullanıcılar'],
+                ['backup', 'backup.download', 'Veri Yedeği'],
             ]; ?>
             <?php foreach ($nav as [$route, $ability, $label]): ?>
                 <?php if (can($ability)): ?>

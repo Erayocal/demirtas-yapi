@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
-import type { QueuedOrder, SendResult } from './queue';
+import type { PaymentServer, QueuedOrder, QueuedPayment, SendResult } from './queue';
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ?? '';
 
@@ -59,6 +59,21 @@ export async function sendOrder(o: QueuedOrder): Promise<SendResult> {
       method: 'POST', body: JSON.stringify({ client_uuid, account_id, warehouse_id, lines, general_discount_type, general_discount_value, note, created_offline_at }),
     });
     return { ok: true, duplicate: r.duplicate, order: r.order };
+  } catch (e) {
+    const err = e as ApiError;
+    if (err.status === 401) return { ok: false, retry: true, message: 'Oturum süresi doldu, tekrar giriş yapın.' };
+    return { ok: false, retry: err.network, message: err.message };
+  }
+}
+
+/** Kuyruktaki tahsilatı gönderir. Aynı kurallar: ağ/5xx tekrar denenir, 4xx (iş kuralı) reddedilir. */
+export async function sendPayment(p: QueuedPayment): Promise<SendResult<PaymentServer>> {
+  try {
+    const { client_uuid, account_id, method, amount, cheque_due_date, cheque_bank, cheque_number, note, created_offline_at } = p;
+    const r = await request<{ duplicate: boolean; payment: PaymentServer }>('/api/mobile/payments', {
+      method: 'POST', body: JSON.stringify({ client_uuid, account_id, method, amount, cheque_due_date, cheque_bank, cheque_number, note, created_offline_at }),
+    });
+    return { ok: true, duplicate: r.duplicate, order: r.payment };
   } catch (e) {
     const err = e as ApiError;
     if (err.status === 401) return { ok: false, retry: true, message: 'Oturum süresi doldu, tekrar giriş yapın.' };

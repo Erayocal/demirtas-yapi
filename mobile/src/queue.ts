@@ -1,11 +1,14 @@
-// Çevrimdışı sipariş kuyruğu. React Native'e bağımlı değildir (depolama ve ağ dışarıdan verilir) -> test edilebilir.
+// Çevrimdışı kuyruk (siparişler ve tahsilatlar). React Native'e bağımlı değildir (depolama ve ağ dışarıdan verilir) -> test edilebilir.
 //
-// Kural: Her sipariş cihazda oluşturulurken tekil bir client_uuid alır ve kuyruğa yazılır.
+// Kural: Her kayıt cihazda oluşturulurken tekil bir client_uuid alır ve kuyruğa yazılır.
 // Gönderim başarısız olursa (internet yok, zaman aşımı) aynı uuid ile tekrar denenir. Sunucu aynı uuid'i
-// ikinci kez görürse yeni sipariş AÇMAZ, ilkini döndürür -> cevap yolda kaybolsa bile çift sipariş oluşmaz.
+// ikinci kez görürse yeni kayıt AÇMAZ, ilkini döndürür -> cevap yolda kaybolsa bile çift kayıt oluşmaz.
 
-export type QueuedOrder = {
-  client_uuid: string;
+export type ItemState = 'pending' | 'sent' | 'rejected';
+export type QueueItem<S> = { client_uuid: string; state: ItemState; attempts: number; last_error?: string; server?: S };
+
+export type OrderServer = { number: string; status: string; status_label: string; approval_reason?: string | null; total: number };
+export type QueuedOrder = QueueItem<OrderServer> & {
   account_id: number;
   account_name: string;
   warehouse_id: number;
@@ -15,30 +18,44 @@ export type QueuedOrder = {
   note: string | null;
   created_offline_at: string;
   preview_total: number;
-  state: 'pending' | 'sent' | 'rejected';
-  attempts: number;
-  last_error?: string;
-  server?: { number: string; status: string; status_label: string; approval_reason?: string | null; total: number };
 };
 
-export interface Store { load(): Promise<QueuedOrder[]>; save(q: QueuedOrder[]): Promise<void> }
-export type SendResult =
-  | { ok: true; order: NonNullable<QueuedOrder['server']>; duplicate: boolean }
+export type PaymentServer = { number: string; amount: number };
+export type PaymentMethod = 'cash' | 'transfer' | 'card' | 'cheque';
+export type QueuedPayment = QueueItem<PaymentServer> & {
+  account_id: number;
+  account_name: string;
+  method: PaymentMethod;
+  amount: string;               // "1250,50" gibi; kuruş hesabı sunucuda
+  amount_kurus: number;         // ön izleme / toplamlar için
+  cheque_due_date: string | null;
+  cheque_bank: string | null;
+  cheque_number: string | null;
+  note: string | null;
+  created_offline_at: string;
+};
+
+export interface Store<T = QueuedOrder> { load(): Promise<T[]>; save(q: T[]): Promise<void> }
+export type SendResult<S = OrderServer> =
+  | { ok: true; order: S; duplicate: boolean }
   | { ok: false; retry: boolean; message: string };
-export type Sender = (o: QueuedOrder) => Promise<SendResult>;
+export type Sender<T = QueuedOrder, S = OrderServer> = (o: T) => Promise<SendResult<S>>;
+type FlushResult = { sent: number; failed: number; pending: number };
 
-let flushing: Promise<{ sent: number; failed: number; pending: number }> | null = null;
+// Her kuyruğun (depo nesnesinin) kendi kilidi: aynı kuyrukta iki flush aynı anda çalışmaz, farklı kuyruklar birbirini beklemez
+const flushing = new WeakMap<object, Promise<FlushResult>>();
 
-export async function enqueue(store: Store, o: QueuedOrder): Promise<void> {
+export async function enqueue<T extends QueueItem<unknown>>(store: Store<T>, o: T): Promise<void> {
   const q = await store.load();
-  if (q.some((x) => x.client_uuid === o.client_uuid)) return;   // aynı sipariş iki kez kuyruğa girmez
+  if (q.some((x) => x.client_uuid === o.client_uuid)) return;   // aynı kayıt iki kez kuyruğa girmez
   await store.save([...q, o]);
 }
 
-/** Bekleyenleri sırayla gönderir. Aynı anda ikinci bir flush başlatılırsa ilkini bekler (yarış yok). */
-export function flush(store: Store, send: Sender): Promise<{ sent: number; failed: number; pending: number }> {
-  if (flushing) return flushing;
-  flushing = (async () => {
+/** Bekleyenleri sırayla gönderir. Aynı kuyrukta ikinci bir flush başlatılırsa ilkini bekler (yarış yok). */
+export function flush<T extends QueueItem<S>, S>(store: Store<T>, send: Sender<T, S>): Promise<FlushResult> {
+  const running = flushing.get(store);
+  if (running) return running;
+  const p = (async () => {
     let sent = 0, failed = 0;
     try {
       for (const o of (await store.load()).filter((x) => x.state === 'pending')) {
@@ -54,8 +71,9 @@ export function flush(store: Store, send: Sender): Promise<{ sent: number; faile
       }
       return { sent, failed, pending: (await store.load()).filter((x) => x.state === 'pending').length };
     } finally {
-      flushing = null;
+      flushing.delete(store);
     }
   })();
-  return flushing;
+  flushing.set(store, p);
+  return p;
 }

@@ -17,6 +17,7 @@ final class Permissions
         'orders.approve'      => ['patron'],                                  // risk limiti aşan siparişler
         'audit.view'          => ['patron'],
         'users.manage'        => ['patron'],
+        'backup.download'     => ['patron'],
 
         'accounts.view'       => ['patron', 'muhasebe', 'satisci'],           // satışçı yalnız kendi carilerini (policy)
         'accounts.manage'     => ['patron', 'muhasebe'],
@@ -25,11 +26,13 @@ final class Permissions
         'invoices.view'       => ['patron', 'muhasebe'],
         'invoices.create'     => ['patron', 'muhasebe'],
         'payments.manage'     => ['patron', 'muhasebe'],
+        'purchases.manage'    => ['patron', 'muhasebe'],                      // TL alış faturası, tedarikçiye ödeme
         'import.run'          => ['patron', 'muhasebe'],
         'rates.view'          => ['patron', 'muhasebe'],
 
         'orders.view'         => ['patron', 'muhasebe', 'depo', 'satisci'],   // satışçı yalnız kendi siparişleri
         'orders.create'       => ['patron', 'muhasebe', 'satisci'],
+        'payments.field'      => ['patron', 'muhasebe', 'satisci'],           // mobilden sahada tahsilat (satışçı yalnız kendi carisi)
         'orders.cancel'       => ['patron', 'muhasebe'],                      // sevk edilmemiş kısmı iptal
 
         'products.view'       => ['patron', 'muhasebe', 'depo', 'satisci'],

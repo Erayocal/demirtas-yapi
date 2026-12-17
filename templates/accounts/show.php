@@ -8,6 +8,7 @@ $limit = $account['risk_limit'] === null ? null : (int) $account['risk_limit'];
     <?php if (can('statements.view')): ?><a class="btn-ghost" href="<?= e(route('accounts.statement', $account, ['from' => $from, 'to' => $to])) ?>">Ekstre PDF</a><?php endif; ?>
     <?php if (can('payments.manage') && $isCustomer): ?><a class="btn-ghost" href="<?= e(route('payments.create', null, ['cari' => $account['id']])) ?>">Tahsilat gir</a><?php endif; ?>
     <?php if (can('orders.create') && $isCustomer && !$account['sales_blocked']): ?><a class="btn-primary" href="<?= e(route('orders.create', null, ['cari' => $account['id']])) ?>">+ Sipariş</a><?php endif; ?>
+    <?php if (can('purchases.manage') && !$isCustomer && $account['currency'] === 'TRY'): ?><a class="btn-primary" href="<?= e(route('purchases.create', null, ['cari' => $account['id']])) ?>">+ Alış faturası</a><?php endif; ?>
     <?php if (can('accounts.manage')): ?><a class="btn-ghost" href="<?= e(route('accounts.edit', $account)) ?>">Düzenle</a><?php endif; ?>
 <?php $actions = ob_get_clean(); ?>
 <?php if ($account['sales_blocked']): ?><div class="mb-4 rounded-lg bg-red-50 border border-red-300 px-4 py-3 text-sm text-red-800 font-medium">SATIŞA BLOKELİ — <?= e($account['note']) ?></div><?php endif; ?>
@@ -67,6 +68,24 @@ $limit = $account['risk_limit'] === null ? null : (int) $account['risk_limit'];
             <button class="btn-primary">Ödemeyi kaydet</button>
         </form>
         <?php endif; ?>
+        <?php endif; ?>
+        <?php if (can('purchases.manage') && !$isCustomer && $account['currency'] === 'TRY'): ?>
+        <form method="POST" action="<?= e(route('purchases.pay', $account)) ?>" class="card card-b space-y-2" data-confirm="Tedarikçiye ödeme kaydedilecek. Devam?"><?= csrf_field() ?>
+            <div class="font-semibold">Tedarikçiye ödeme (TL)</div>
+            <div class="grid grid-cols-2 gap-2"><input name="amount" class="input" placeholder="Tutar (TL)" inputmode="decimal" required>
+                <input type="date" name="date" class="input" value="<?= e(date('Y-m-d')) ?>" max="<?= e(date('Y-m-d')) ?>" required>
+                <select name="method" class="input col-span-2"><?php foreach (\App\Services\PurchaseService::PAYMENT_METHODS as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select>
+                <input name="description" class="input col-span-2" placeholder="Açıklama (isteğe bağlı)" maxlength="255"></div>
+            <button class="btn-primary">Ödemeyi kaydet</button>
+        </form>
+        <?php endif; ?>
+        <?php if (can('statements.view') && \App\Core\Mailer::configured()): ?>
+        <form method="POST" action="<?= e(route('accounts.statement.send', $account, ['from' => $from, 'to' => $to])) ?>" class="card card-b space-y-2"><?= csrf_field() ?>
+            <div class="font-semibold">Ekstreyi e-postayla gönder</div>
+            <input name="email" type="email" class="input" value="<?= e($account['email'] ?? '') ?>" placeholder="E-posta adresi" required>
+            <p class="text-xs text-stone-500"><?= e(Fmt::date($from)) ?> – <?= e(Fmt::date($to)) ?> dönemi, PDF eki olarak (mutabakat için).</p>
+            <button class="btn-ghost">Gönder</button>
+        </form>
         <?php endif; ?>
         <div class="card"><div class="card-h">Kart bilgileri</div><dl class="card-b text-sm space-y-1.5">
             <div class="flex justify-between gap-3"><dt class="text-stone-500"><?= e($account['tax_id_type'] ?? 'VKN/TCKN') ?></dt><dd class="font-mono"><?= e($account['tax_id'] ?? '—') ?></dd></div>

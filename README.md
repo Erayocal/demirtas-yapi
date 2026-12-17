@@ -11,7 +11,7 @@
 | Değerlendirme sonrası düzeltmeler | [DUZELTMELER.md](DUZELTMELER.md) (17.12.2026) |
 | Android APK | [demirtas-saha.apk](https://github.com/Erayocal/demirtas-yapi/releases/download/apk-latest/demirtas-saha.apk) (GitHub Actions derler) |
 | Aktarım raporu | Canlıda **Aktarım Raporu** ekranı → "Excel olarak indir" |
-| Testler | 166 PHPUnit testi, 1.610 doğrulama (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4; her ekran × her rol taraması ve her form adresine bozuk girdi testi dahil) + 13 mobil test (Vitest), her push'ta GitHub Actions |
+| Testler | 186 PHPUnit testi, 1.974 doğrulama (PHP 8.3/8.4 × MySQL 8.4/MariaDB 11.4; her ekran × her rol taraması ve her form adresine bozuk girdi testi dahil) + 15 mobil test (Vitest) + TypeScript ve bağımlılık güvenlik taraması, her push'ta GitHub Actions |
 | Yapay zekâ beyanı | [YAPAY_ZEKA_BEYANI.md](YAPAY_ZEKA_BEYANI.md) |
 
 ## Deneme kullanıcıları
@@ -55,6 +55,7 @@ php -S 127.0.0.1:8000 -t public public/index.php
 | `FX_RATE_TYPE` | TCMB kur tipi: `selling` (döviz satış, varsayılan) veya `buying` |
 | `MAX_DISCOUNT_SATISCI`, `MAX_DISCOUNT_MUHASEBE` | Onaysız verilebilecek toplam indirim % (varsayılan 10 / 20); aşan sipariş patron onayına düşer |
 | `SESSION_IDLE_MINUTES` | Boşta kalan oturumun kapanma süresi (varsayılan 120 dk) |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME` | SMTP (parolamı unuttum, ekstre gönderimi). Boşsa bu iki özellik kapalı |
 | `DEMO_USERS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | Gerçek müşteri kurulumunda `DEMO_USERS=0`: demo kullanıcıları oluşmaz, yalnızca ilk patron (`ADMIN_*`) açılır. Kurulum var olan kullanıcının parolasını asla ezmez |
 | `GA4_MEASUREMENT_ID`, `META_PIXEL_ID` | Tanıtım sitesi ölçümü (boşsa yüklenmez) |
 
@@ -113,6 +114,9 @@ mobil token → veritabanında yalnızca SHA-256 özeti; güvenlik başlıkları
 4. **Belge akışı:** Sipariş → (risk kontrolü / patron onayı) → İrsaliye (**stok burada düşer**) → Fatura (**cari burada borçlanır**, vade = fatura tarihi + cari vade günü) → Tahsilat (nakit, havale, kart, çek). "Kalanı sevk et + faturala" kalan miktarı önce irsaliyeler, sonra faturalar; stok iki kez düşmez. Negatif stoka sevk edilemez.
 5. **Risk** = bakiye + portföydeki tahsil edilmemiş çekler + onaylı siparişlerin sevk edilmemiş kısmı + sevk edilip henüz faturalanmamış kısım (kalan oran satır tutarına göre ağırlıklanır). Limiti aşan sipariş ve peşin çalışılan carinin siparişi patron onayına düşer; konkordatodaki cariye satış tamamen kapalıdır.
 5a. **Fiyat ve iskonto kuralları:** İskonto (satır ve genel) en fazla %99,99; fiyat sıfır olamaz; sipariş ve her satırın matrahı sıfırdan büyük olmalı (bedelsiz satış yapılamaz). Liste fiyatına göre toplam indirim (satır + genel iskonto + elle düşürülen fiyat) satışçıda %10'u (`MAX_DISCOUNT_SATISCI`), muhasebede %20'yi (`MAX_DISCOUNT_MUHASEBE`) aşarsa veya bir satır maliyetin altına inerse sipariş **patron onayına düşer**. Torba, adet gibi bölünemeyen birimlerde kesirli miktar (ve yarım torbaya denk gelen kg) girilemez.
+5c. **Alış tarafı (TL):** Tedarikçi alış faturası tedarikçiyi KDV dahil toplam kadar alacaklandırır, malı seçilen depoya alır (veya "Mal kabul" ile önceden alındıysa stoğa dokunmaz) ve ürün maliyetini iskontolu alış fiyatına günceller; aynı tedarikçi fatura numarası iki kez işlenemez. Tedarikçiye nakit/havale/kart ödemesi borcu kapatır. EUR tedarikçi ayrı (kur farkıyla).
+5d. **İade belgesi (mevzuata uygun):** Vergi mükellefi müşteri iade faturasını kendisi düzenler, sistem numarasını kaydeder (aynı numara iki kez girilemez). Mükellef olmayan kişiden iade alınırsa sistem **gider pusulası** numarası verir ve yazdırılıp imzalatılacak PDF'ini üretir. Satıcının "iade e-Faturası" kesmesi doğru olmadığı için yapılmaz.
+5e. **Sahada tahsilat (mobil):** Satışçı kendi carisinden nakit/havale/kart/çek tahsilatı alır; internet yoksa cihazda bekler. Aynı tahsilat iki kez kaydedilmez (`client_uuid`); tarih sunucu günüdür.
 5b. **İptal ve iade:** Siparişin sevk edilmemiş kısmı gerekçeyle iptal edilir (riskten düşer). Faturalı satışın iadesi ayrı iade belgesiyle yapılır: miktar faturadaki kalanı aşamaz, tutar orijinal satırdan oransal alınır (tam iade faturayı kuruşu kuruşuna sıfırlar), mal seçilen depoya geri girer, cari alacaklanır; panel ve kârlılık net satışı gösterir.
 6. **Yaşlandırma:** Tahsilatlar en eski vadeli borçtan düşülür (FIFO). Dilimler: vadesi gelmemiş, 0–30, 31–60, 61–90, 90+ gün (vade tarihine göre).
 7. **Belge numaraları** satır kilitli sayaçla (`SELECT … FOR UPDATE`) üretilir; e-Fatura numarası GİB biçimindedir (`DMR2026000000001`).
@@ -152,16 +156,25 @@ Brif belirsiz kaldığında aşağıdaki varsayımlar yapıldı ve 36. saat rapo
 
 ---
 
+## Gerçek müşteride canlıya alma kontrol listesi
+
+1. **Sunucu bölgesi:** Türkiye'ye yakın bölge (ör. Railway EU West / Amsterdam) veya yurt içi sunucu: hem hız hem TCMB erişimi hem KVKK (yurt dışına veri aktarımı değerlendirmesi) için.
+2. **Ortam değişkenleri:** `APP_ENV=production`, `APP_URL` (parola sıfırlama bağlantıları buradan kurulur), `DEMO_USERS=0` + `ADMIN_EMAIL/ADMIN_PASSWORD` (ilk girişten sonra parola değiştirilir), `MAIL_*`, gerçek firma bilgileri (`COMPANY_*`), iskonto sınırları.
+3. **Yedek:** Barındırmanın otomatik veritabanı yedeği açık; ayrıca patron haftalık **Veri Yedeği** indirir (parola teyitli, işlem kaydında). Geri yükleme testi `BackupTest` ile otomatik doğrulanıyor.
+4. **Ücretli plan:** Deneme planı yerine ücretli plan (uyku modu ve kota yok).
+5. **e-Fatura:** Bir özel entegratörle sözleşme; UBL XML'i hazır, imza ve gönderim entegratör API'si ile bağlanır.
+6. **Mobil:** Firmanın kendi Android imza anahtarı ile derleme; APK şirket içi dağıtılır.
+7. **Kullanıcılar:** Her çalışan kendi hesabıyla; ortak hesap yok (işlem kaydı kişiye bağlı).
+
 ## Bitmeyen / yarım kalan kısımlar
 
 Dürüst liste; her biri için ne yapılacağı da yazılı.
 
 - **e-Fatura gönderimi ve imza:** XML üretiliyor ve şemaya göre doğrulanıyor, ancak mali mühür imzası ve entegratöre (GİB) gönderim yok (brifte gönderim beklenmiyordu). Alıcının e-Fatura mükellefi olup olmadığı sorgulanmıyor; mükellef değilse gerçekte e-Arşiv kesilmeli.
 - **GİB şematron kuralları otomatik çalıştırılmıyor:** XSD doğrulaması CI'da otomatik; şematron kuralları `.sch` dosyasından tek tek okunarak elle kontrol edildi (ortamım dışarıdan indirilen XSLT'yi çalıştırmaya izin vermedi).
-- **TL alış faturası (tedarikçi cari hesabı) yok.** Mal kabul ekranı stoğu artırır ve maliyeti günceller ama tedarikçi carisine TL borç yazmaz; alış faturası cari kaydı yalnızca EUR tedarikçi için var. İade belgesinin e-Fatura (İADE tipi) XML'i üretilmiyor.
-- **Parola sıfırlama e-postası yok:** Patron, Kullanıcılar ekranından yeni parola belirler; kullanıcı kendi parolasını değiştirebilir.
-- **Ekstre e-postayla gönderilmiyor**, PDF olarak indiriliyor.
-- **Mobil uygulama:** Yalnızca Android, debug anahtarıyla imzalı (Play Store için ayrı keystore gerekir). Mobilde tahsilat girişi yok; sipariş, müşteri bakiyesi ve limit görüntüleme var. Gerçek cihaz testi sınırlı yapıldı.
+- **E-posta sunucusu firmaya ait olmalı:** Parolamı unuttum ve ekstre gönderimi hazır, ama `MAIL_*` ayarları girilene kadar kapalıdır (ekranlar bunu açıkça söyler; parola patron tarafından yenilenebilir).
+- **Tedarikçiye verilen kendi çekimiz (borç çeki) ve tedarikçiye iade** yok; tedarikçi ödemesi nakit/havale/kart.
+- **Mobil uygulama:** Yalnızca Android, debug anahtarıyla imzalı (Play Store için firmanın kendi keystore'u gerekir; şirket içi APK dağıtımı için yeterli). Sipariş, tahsilat, bakiye ve limit var. Gerçek cihaz testi sınırlı yapıldı.
 - **Meta Pixel kimliği girilmedi:** Kod hazır ve çerez onayından sonra yükleniyor; firma kendi Meta Business hesabının kimliğini `META_PIXEL_ID` olarak girince aktifleşir. GA4 aktif.
 - **Performans:** Bakiye/stok her seferinde hareketlerden hesaplanıyor; bu veri hacminde anlık. Yüz binlerce harekette dönem sonu özet tablosu eklenmeli.
 - **Framework'süz altyapının sınırları:** Yönlendirici, doğrulayıcı ve şablon katmanı bu projenin ihtiyacı kadar yazıldı (ör. veritabanı göçü (migration) aracı yok; şema `database/schema.sql` ile tek dosyada, değişiklikler `ALTER TABLE` ile elle eklenir).

@@ -120,6 +120,44 @@ final class MobileController
         return Response::json(['duplicate' => false, 'order' => $this->orderJson($order)], 201);
     }
 
+    /**
+     * Sahada tahsilat (nakit, havale, kart, çek). Satışçı yalnızca kendi carisinden alır; tarih sunucu tarihidir (ileri tarih yok).
+     * Aynı client_uuid ile tekrar gelirse yeni kayıt açılmaz, ilki döner.
+     */
+    public function storePayment(Request $r): Response
+    {
+        $user = Auth::user();
+        $d = Validator::validate($r->body, [
+            'client_uuid' => 'required|string', 'account_id' => 'required|integer', 'method' => 'required|string|max:10', 'amount' => 'required|string|max:20',
+            'cheque_due_date' => 'nullable|date', 'cheque_bank' => 'nullable|string|max:100', 'cheque_number' => 'nullable|string|max:50',
+            'note' => 'nullable|string|max:200', 'created_offline_at' => 'nullable|string|max:40',
+        ]);
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $d['client_uuid'])) {
+            throw new ValidationException(['client_uuid' => 'client_uuid geçerli bir UUID olmalı.']);
+        }
+        if ($existing = Db::one('SELECT * FROM payments WHERE client_uuid = ?', [$d['client_uuid']])) {
+            if ((int) $existing['user_id'] !== (int) $user['id'] && $user['role'] === 'satisci') throw new HttpException(403);
+            return Response::json(['duplicate' => true, 'payment' => $this->paymentJson($existing)], 200);
+        }
+        $account = Account::find($d['account_id']);
+        if (!$account || !Account::visibleTo($account, $user)) throw new HttpException(404, 'Cari bulunamadı');
+        if (!preg_match('/^\d{1,10}([.,]\d{1,2})?$/', trim($d['amount']))) throw new ValidationException(['amount' => 'Tutar geçersiz.']);
+        if ($d['method'] === 'cheque' && !$d['cheque_number']) throw new ValidationException(['cheque_number' => 'Çek no zorunlu.']);
+        $note = trim(($d['note'] ?? '') . ' [saha tahsilatı: ' . $user['name'] . ($d['created_offline_at'] ? ', cihaz ' . $d['created_offline_at'] : '') . ']');
+        $p = (new SalesService())->receivePayment($account, [
+            'client_uuid' => $d['client_uuid'], 'method' => $d['method'], 'amount' => str_replace(',', '.', trim($d['amount'])), 'date' => Db::today(),
+            'cheque_due_date' => $d['cheque_due_date'], 'cheque_bank' => $d['cheque_bank'], 'cheque_number' => $d['cheque_number'],
+            'description' => mb_substr($note, 0, 255),
+        ], $user);
+        return Response::json(['duplicate' => false, 'payment' => $this->paymentJson($p)], 201);
+    }
+
+    private function paymentJson(array $p): array
+    {
+        return ['id' => (int) $p['id'], 'number' => $p['number'], 'client_uuid' => $p['client_uuid'], 'amount' => (int) $p['amount'],
+            'method' => $p['method'], 'date' => substr((string) $p['date'], 0, 10)];
+    }
+
     public function orders(Request $r): Response
     {
         $user = Auth::user();

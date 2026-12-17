@@ -5,23 +5,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, FlatList, Platform, Pressable, ScrollView, StatusBar as RNStatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import { api, ApiError, sendOrder, tokenStore, type Customer, type SyncData } from './src/api';
-import { effectiveDiscountBp, parsePct, parseQty, qtyText, searchKey, tl, totals, unitPrice, wholeUnitError, type Line, type Product } from './src/money';
-import { enqueue, flush, type QueuedOrder } from './src/queue';
-import { cache, queueStore } from './src/storage';
+import { api, ApiError, sendOrder, sendPayment, tokenStore, type Customer, type SyncData } from './src/api';
+import { effectiveDiscountBp, parsePct, parseQty, parseTl, qtyText, searchKey, tl, totals, unitPrice, wholeUnitError, type Line, type Product } from './src/money';
+import { enqueue, flush, type PaymentMethod, type QueuedOrder, type QueuedPayment } from './src/queue';
+import { cache, paymentStore, queueStore } from './src/storage';
 
-type Screen = { name: 'customers' } | { name: 'orders' } | { name: 'customer'; customer: Customer } | { name: 'newOrder'; customer: Customer };
+type Screen = { name: 'customers' } | { name: 'orders' } | { name: 'payments' } | { name: 'customer'; customer: Customer }
+  | { name: 'newOrder'; customer: Customer } | { name: 'newPayment'; customer: Customer };
 
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [user, setUser] = useState<{ id: number; name: string } | null>(null);
   const [data, setData] = useState<SyncData | null>(null);
   const [queue, setQueue] = useState<QueuedOrder[]>([]);
+  const [payments, setPayments] = useState<QueuedPayment[]>([]);
   const [online, setOnline] = useState(true);
   const [busy, setBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: 'customers' });
 
-  const reloadQueue = useCallback(async () => setQueue(await queueStore.load()), []);
+  const reloadQueue = useCallback(async () => { setQueue(await queueStore.load()); setPayments(await paymentStore.load()); }, []);
 
   /** Bekleyen siparişleri gönder, sonra müşteri/ürün verisini ve sipariş durumlarını tazele. */
   const syncAll = useCallback(async (silent = false) => {
@@ -29,6 +31,7 @@ export default function App() {
     setBusy(true);
     try {
       const r = await flush(queueStore, sendOrder);
+      const rp = await flush(paymentStore, sendPayment);
       await reloadQueue();
       const fresh = await api.sync();
       await cache.save(fresh);
@@ -42,7 +45,9 @@ export default function App() {
       }
       await queueStore.save(q);
       await reloadQueue();
-      if (!silent && (r.sent || r.failed)) Alert.alert('Senkronizasyon', `${r.sent} sipariş gönderildi${r.failed ? `, ${r.failed} sipariş reddedildi` : ''}.`);
+      const parts = [r.sent && `${r.sent} sipariş`, rp.sent && `${rp.sent} tahsilat`].filter(Boolean).join(', ');
+      const rej = [r.failed && `${r.failed} sipariş`, rp.failed && `${rp.failed} tahsilat`].filter(Boolean).join(', ');
+      if (!silent && (parts || rej)) Alert.alert('Senkronizasyon', `${parts ? parts + ' gönderildi' : ''}${parts && rej ? '; ' : ''}${rej ? rej + ' reddedildi' : ''}.`);
     } catch (e) {
       const err = e as ApiError;
       if (err.status === 401) { await tokenStore.clear(); setUser(null); }
@@ -79,7 +84,8 @@ export default function App() {
   if (!user) return <Login onLogin={async (u) => { await cache.saveUser(u); setUser(u); }} />;
 
   const pending = queue.filter((q) => q.state === 'pending').length;
-  const logout = () => Alert.alert('Çıkış', pending ? `${pending} gönderilmemiş sipariş cihazda kalacak ve tekrar giriş yapınca gönderilecek.` : 'Çıkış yapılsın mı?', [
+  const pendingPay = payments.filter((q) => q.state === 'pending').length;
+  const logout = () => Alert.alert('Çıkış', pending + pendingPay ? `${pending + pendingPay} gönderilmemiş kayıt cihazda kalacak ve tekrar giriş yapınca gönderilecek.` : 'Çıkış yapılsın mı?', [
     { text: 'Vazgeç', style: 'cancel' },
     { text: 'Çıkış', style: 'destructive', onPress: async () => { api.logout().catch(() => {}); await tokenStore.clear(); await cache.clear(); setUser(null); setData(null); } },
   ]);
@@ -94,18 +100,23 @@ export default function App() {
             {data ? ` · ${new Date(data.synced_at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}</Text>
         </View>
         <Pressable style={s.hBtn} onPress={() => syncAll()} disabled={busy}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.hBtnT}>Senkronize{pending ? ` (${pending})` : ''}</Text>}
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.hBtnT}>Senkronize{pending + pendingPay ? ` (${pending + pendingPay})` : ''}</Text>}
         </Pressable>
         <Pressable onPress={logout} style={{ paddingLeft: 10 }}><Text style={s.hBtnT}>Çıkış</Text></Pressable>
       </View>
       {!online && <Text style={s.offline}>İnternet yok. Sipariş girebilirsiniz; bağlantı gelince otomatik gönderilecek.</Text>}
       <View style={s.tabs}>
-        <Tab label="Müşteriler" active={screen.name !== 'orders'} onPress={() => setScreen({ name: 'customers' })} />
-        <Tab label={`Siparişler${pending ? ` · ${pending} bekliyor` : ''}`} active={screen.name === 'orders'} onPress={() => setScreen({ name: 'orders' })} />
+        <Tab label="Müşteriler" active={!['orders', 'payments'].includes(screen.name)} onPress={() => setScreen({ name: 'customers' })} />
+        <Tab label={`Siparişler${pending ? ` · ${pending}` : ''}`} active={screen.name === 'orders'} onPress={() => setScreen({ name: 'orders' })} />
+        <Tab label={`Tahsilatlar${pendingPay ? ` · ${pendingPay}` : ''}`} active={screen.name === 'payments'} onPress={() => setScreen({ name: 'payments' })} />
       </View>
       {!data ? <Center><Text style={s.muted}>{busy ? 'Veriler indiriliyor…' : 'Henüz veri yok. İnternete bağlanıp "Senkronize"ye basın.'}</Text></Center>
         : screen.name === 'customers' ? <Customers data={data} queue={queue} onOpen={(c) => setScreen({ name: 'customer', customer: c })} />
-        : screen.name === 'customer' ? <CustomerDetail c={screen.customer} queue={queue} onBack={() => setScreen({ name: 'customers' })} onNew={() => setScreen({ name: 'newOrder', customer: screen.customer })} />
+        : screen.name === 'customer' ? <CustomerDetail c={screen.customer} queue={queue} payments={payments} onBack={() => setScreen({ name: 'customers' })}
+            onNew={() => setScreen({ name: 'newOrder', customer: screen.customer })} onPay={() => setScreen({ name: 'newPayment', customer: screen.customer })} />
+        : screen.name === 'newPayment' ? <NewPayment c={screen.customer} onCancel={() => setScreen({ name: 'customer', customer: screen.customer })}
+            onSaved={async (p) => { await enqueue(paymentStore, p); await reloadQueue(); setScreen({ name: 'payments' }); if (online) syncAll(true); }} />
+        : screen.name === 'payments' ? <Payments items={payments} />
         : screen.name === 'newOrder' ? <NewOrder c={screen.customer} data={data} queue={queue} onCancel={() => setScreen({ name: 'customer', customer: screen.customer })}
             onSaved={async (o) => { await enqueue(queueStore, o); await reloadQueue(); setScreen({ name: 'orders' }); if (online) syncAll(true); }} />
         : <Orders queue={queue} />}
@@ -186,8 +197,9 @@ function Customers({ data, queue, onOpen }: { data: SyncData; queue: QueuedOrder
   );
 }
 
-function CustomerDetail({ c, queue, onBack, onNew }: { c: Customer; queue: QueuedOrder[]; onBack: () => void; onNew: () => void }) {
+function CustomerDetail({ c, queue, payments, onBack, onNew, onPay }: { c: Customer; queue: QueuedOrder[]; payments: QueuedPayment[]; onBack: () => void; onNew: () => void; onPay: () => void }) {
   const pend = queue.filter((o) => o.account_id === c.id && o.state === 'pending').reduce((a, o) => a + o.preview_total, 0);
+  const paidPending = payments.filter((p) => p.account_id === c.id && p.state === 'pending').reduce((a, p) => a + p.amount_kurus, 0);
   const r = riskInfo(c, pend);
   return (
     <ScrollView contentContainerStyle={{ padding: 12, gap: 12 }}>
@@ -203,11 +215,13 @@ function CustomerDetail({ c, queue, onBack, onNew }: { c: Customer; queue: Queue
         <KV k="Risk limiti" v={c.risk_unlimited ? 'Limitsiz' : `${tl(c.risk_limit ?? 0)} ₺`} />
         <KV k="Toplam risk" v={`${tl(c.exposure)} ₺`} />
         {pend > 0 && <KV k="Gönderilmemiş siparişler" v={`${tl(pend)} ₺`} />}
+        {paidPending > 0 && <KV k="Gönderilmemiş tahsilat" v={`${tl(paidPending)} ₺`} />}
         {r.remaining !== null && <KV k="Kalan limit" v={`${tl(r.remaining)} ₺`} danger={r.over} />}
         {c.cash_only && <Text style={[s.muted, { color: '#b45309', marginTop: 6 }]}>Bu müşteri peşin çalışıyor: siparişler patron onayına düşer.</Text>}
         {r.over && !c.sales_blocked && <Text style={[s.muted, { color: '#b45309', marginTop: 6 }]}>Risk limiti aşılmış: yeni sipariş patron onayına düşer.</Text>}
       </View>
       {!c.sales_blocked && <Btn label="+ Yeni sipariş" onPress={onNew} />}
+      <Btn label="Tahsilat al" onPress={onPay} />
     </ScrollView>
   );
 }
@@ -304,6 +318,79 @@ function NewOrder({ c, data, queue, onCancel, onSaved }: { c: Customer; data: Sy
         </View>
       )}
     </ScrollView>
+  );
+}
+
+const METHODS: { key: PaymentMethod; label: string }[] = [
+  { key: 'cash', label: 'Nakit' }, { key: 'transfer', label: 'Havale/EFT' }, { key: 'card', label: 'Kredi kartı' }, { key: 'cheque', label: 'Çek' },
+];
+
+function NewPayment({ c, onCancel, onSaved }: { c: Customer; onCancel: () => void; onSaved: (p: QueuedPayment) => void }) {
+  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [amount, setAmount] = useState('');
+  const [due, setDue] = useState('');
+  const [bank, setBank] = useState('');
+  const [no, setNo] = useState('');
+  const [note, setNote] = useState('');
+  const uuid = useRef(Crypto.randomUUID()).current;   // iki kez "Kaydet" = tek tahsilat
+  const kurus = parseTl(amount);
+  const today = new Date().toISOString().slice(0, 10);
+  const dueOk = method !== 'cheque' || (/^\d{4}-\d{2}-\d{2}$/.test(due) && due >= today);
+  const valid = kurus !== null && dueOk && (method !== 'cheque' || no.trim() !== '');
+  const save = () => {
+    if (!valid) return;
+    Alert.alert('Tahsilat', `${c.name}\n${METHODS.find((m) => m.key === method)!.label} · ${tl(kurus!)} ₺ kaydedilsin mi?`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Kaydet', onPress: () => onSaved({
+        client_uuid: uuid, account_id: c.id, account_name: c.name, method, amount: amount.trim().replace(',', '.'), amount_kurus: kurus!,
+        cheque_due_date: method === 'cheque' ? due : null, cheque_bank: method === 'cheque' ? bank.trim() || null : null,
+        cheque_number: method === 'cheque' ? no.trim() : null, note: note.trim() || null,
+        created_offline_at: new Date().toISOString(), state: 'pending', attempts: 0,
+      }) },
+    ]);
+  };
+  return (
+    <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }} keyboardShouldPersistTaps="handled">
+      <Pressable onPress={onCancel}><Text style={s.link}>‹ {c.name}</Text></Pressable>
+      <View style={s.card}>
+        <Text style={s.label}>Ödeme şekli</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>{METHODS.map((m) => <Chip key={m.key} label={m.label} active={method === m.key} onPress={() => setMethod(m.key)} />)}</View>
+        <TextInput style={s.input} placeholder="Tutar (TL), ör. 1250,50" keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
+        {amount !== '' && kurus === null && <Text style={s.error}>Tutar geçersiz (binlik ayıracı kullanmayın, en fazla 2 ondalık).</Text>}
+        {method === 'cheque' && (
+          <View style={{ gap: 8, marginTop: 8 }}>
+            <TextInput style={s.input} placeholder="Çek vadesi (YYYY-AA-GG)" value={due} onChangeText={setDue} />
+            {due !== '' && !dueOk && <Text style={s.error}>Vade YYYY-AA-GG biçiminde ve bugün veya sonrası olmalı.</Text>}
+            <TextInput style={s.input} placeholder="Banka" value={bank} onChangeText={setBank} />
+            <TextInput style={s.input} placeholder="Çek no" value={no} onChangeText={setNo} />
+          </View>
+        )}
+        <TextInput style={[s.input, { marginTop: 8 }]} placeholder="Not (isteğe bağlı)" value={note} onChangeText={setNote} />
+        {kurus !== null && <KV k="Tahsil edilecek" v={`${tl(kurus)} ₺`} bold />}
+        <Text style={[s.muted, { marginTop: 4 }]}>Tarih sunucuda kayıt günüdür. İnternet yoksa cihazda saklanır, bağlantı gelince gönderilir.</Text>
+        <Btn label="Tahsilatı kaydet" onPress={save} disabled={!valid} />
+      </View>
+    </ScrollView>
+  );
+}
+
+function Payments({ items }: { items: QueuedPayment[] }) {
+  const sorted = [...items].reverse();
+  if (!sorted.length) return <Center><Text style={s.muted}>Henüz tahsilat yok.</Text></Center>;
+  return (
+    <FlatList data={sorted} keyExtractor={(p) => p.client_uuid} contentContainerStyle={{ padding: 12, gap: 8 }} renderItem={({ item: p }) => (
+      <View style={s.card}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={[s.rowT, { flex: 1 }]}>{p.account_name}</Text>
+          <Text style={s.amount}>{tl(p.server?.amount ?? p.amount_kurus)} ₺</Text>
+        </View>
+        <Text style={s.muted}>{new Date(p.created_offline_at).toLocaleString('tr-TR')} · {METHODS.find((m) => m.key === p.method)?.label}{p.cheque_number ? ` · çek ${p.cheque_number}` : ''}</Text>
+        {p.state === 'pending' && <Badge text={`Gönderilmeyi bekliyor${p.attempts ? ` · ${p.attempts} deneme` : ''}`} color="#b45309" />}
+        {p.state === 'sent' && <Text style={{ marginTop: 4 }}>Makbuz no: <Text style={{ fontWeight: '700' }}>{p.server?.number}</Text></Text>}
+        {p.state === 'rejected' && <Text style={s.error}>Reddedildi: {p.last_error}</Text>}
+        {p.state === 'pending' && p.last_error && <Text style={s.muted}>{p.last_error}</Text>}
+      </View>
+    )} />
   );
 }
 

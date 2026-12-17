@@ -214,9 +214,9 @@ class OrderLifecycleTest extends TestCase
         $line = Db::one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [(int) $inv['id']]);
         $this->http('GET', "/faturalar/{$inv['id']}/iade", [], $this->muhasebe)->assertOk()->assertSee('İade miktarı');
         foreach (['depo', 'emre@demirtas.test'] as $who) {
-            $this->http('POST', "/faturalar/{$inv['id']}/iade", ['qty' => [$line['id'] => 1], 'warehouse_id' => $this->merkez, 'reason' => 'x y z'], $this->user($who))->assertForbidden();
+            $this->http('POST', "/faturalar/{$inv['id']}/iade", ['qty' => [$line['id'] => 1], 'warehouse_id' => $this->merkez, 'reason' => 'x y z', 'document_type' => 'expense_slip'], $this->user($who))->assertForbidden();
         }
-        $this->http('POST', "/faturalar/{$inv['id']}/iade", ['qty' => [$line['id'] => 1], 'warehouse_id' => $this->merkez, 'reason' => 'Kırık torba'], $this->muhasebe)->assertRedirect();
+        $this->http('POST', "/faturalar/{$inv['id']}/iade", ['qty' => [$line['id'] => 1], 'warehouse_id' => $this->merkez, 'reason' => 'Kırık torba', 'document_type' => 'expense_slip'], $this->muhasebe)->assertRedirect();
         $ret = Db::one("SELECT * FROM invoices WHERE direction = 'return'");
         $this->assertStringStartsWith('IAD-', $ret['number']);
         $this->assertSame(360_00, (int) $ret['grand_total']);

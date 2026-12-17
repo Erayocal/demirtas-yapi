@@ -296,19 +296,31 @@ final class SalesService
      *    iade ediliyorsa kalan kuruşların hepsi alınır, böylece tam iade orijinal faturayı kuruşu kuruşuna sıfırlar
      *  - mal seçilen depoya stok girişi olarak döner (hareket tipi "return")
      *  - cari, iade toplamı kadar ALACAKLANIR
+     * Belge (VUK / KDV Genel Uygulama Tebliği): iadeyi vergi mükellefi müşteri yapıyorsa iade faturasını MÜŞTERİ düzenler,
+     * biz numarasını kaydederiz ($docType = 'invoice'). Mükellef olmayan kişiden iade alınırsa GİDER PUSULASINI biz düzenleriz
+     * ($docType = 'expense_slip'; numara sistemden, yazdırılabilir PDF). Satıcının "iade e-Faturası" kesmesi doğru olmaz.
      * @param array<int, string|int|float> $quantities invoice_line_id => iade miktarı (fatura satırındaki birimde)
      */
-    public function returnInvoice(array $invoice, array $quantities, int $warehouseId, array $by, string $reason): array
+    public function returnInvoice(array $invoice, array $quantities, int $warehouseId, array $by, string $reason,
+                                  string $docType = 'expense_slip', ?string $docNo = null): array
     {
         $reason = trim($reason);
         if (mb_strlen($reason) < 3) throw new SalesException('İade gerekçesi yazın');
+        if (!in_array($docType, ['invoice', 'expense_slip'], true)) throw new SalesException('İade belgesi türü geçersiz');
+        $docNo = trim((string) $docNo);
+        if ($docType === 'invoice' && ($docNo === '' || mb_strlen($docNo) > 50)) throw new SalesException('Müşterinin düzenlediği iade faturasının numarasını yazın');
         if (($invoice['direction'] ?? '') !== 'sales' || $invoice['status'] !== 'issued') throw new SalesException('Yalnızca kesilmiş satış faturası iade alınabilir');
         if (!Db::one('SELECT id FROM warehouses WHERE id = ?', [$warehouseId])) throw new SalesException('Depo bulunamadı');
 
-        return Db::transaction(function () use ($invoice, $quantities, $warehouseId, $by, $reason) {
+        return Db::transaction(function () use ($invoice, $quantities, $warehouseId, $by, $reason, $docType, $docNo) {
             Db::find('invoices', (int) $invoice['id'], true);            // aynı faturanın eşzamanlı iadesine karşı kilit
             $date = Db::today();
+            if ($docType === 'invoice' && Db::value("SELECT id FROM invoices WHERE direction = 'return' AND account_id = ? AND return_document_type = 'invoice' AND return_document_no = ?",
+                [(int) $invoice['account_id'], $docNo])) {
+                throw new SalesException("$docNo numaralı iade faturası bu cariye zaten işlenmiş");
+            }
             $number = DocumentNumber::formatted('sales_return', 'IAD', (int) substr($date, 0, 4));
+            if ($docType === 'expense_slip') $docNo = DocumentNumber::formatted('expense_slip', 'GPS', (int) substr($date, 0, 4));
             $rows = [];
             foreach ($quantities as $lineId => $qty) {
                 $qty = trim(str_replace(',', '.', (string) $qty));
@@ -351,6 +363,7 @@ final class SalesService
                 'gross_total' => $sum('gross'), 'line_discount_total' => $sum('line_discount'), 'general_discount_total' => $sum('general_discount_share'),
                 'tax_base_total' => $sum('tax_base'), 'vat_total' => $sum('vat'), 'grand_total' => $grand,
                 'vat_breakdown' => json_encode($byRate), 'return_of_id' => (int) $invoice['id'], 'return_reason' => mb_substr($reason, 0, 255),
+                'return_document_type' => $docType, 'return_document_no' => $docNo,
                 'user_id' => (int) $by['id'],
             ]);
             foreach ($rows as $r) {
@@ -370,7 +383,7 @@ final class SalesService
             Db::insert('account_transactions', [
                 'account_id' => (int) $invoice['account_id'], 'date' => $date, 'due_date' => $date, 'type' => 'sales_return',
                 'document_type' => 'invoice', 'document_id' => $returnId,
-                'description' => "Satış iadesi $number (fatura {$invoice['number']}): " . mb_substr($reason, 0, 120),
+                'description' => "Satış iadesi $number (fatura {$invoice['number']}; " . ($docType === 'invoice' ? "müşterinin iade faturası $docNo" : "gider pusulası $docNo") . '): ' . mb_substr($reason, 0, 80),
                 'debit' => 0, 'credit' => $grand, 'user_id' => (int) $by['id'],
             ]);
             return Db::find('invoices', $returnId);
@@ -398,6 +411,10 @@ final class SalesService
      */
     public function receivePayment(array $account, array $data, array $by): array
     {
+        // Mobil: aynı client_uuid ikinci kez gelirse yeni tahsilat açılmaz (bağlantı kopup tekrar denendiğinde çift kayıt olmaz)
+        if (!empty($data['client_uuid']) && ($existing = Db::one('SELECT * FROM payments WHERE client_uuid = ?', [$data['client_uuid']]))) {
+            return $existing + ['_duplicate' => true];
+        }
         if (!array_key_exists($data['method'] ?? '', Payment::METHODS)) throw new SalesException('Geçersiz ödeme türü');
         if ($account['type'] !== 'customer') throw new SalesException('Tahsilat yalnızca müşteri carisinden alınır (tedarikçiye ödeme ayrı işlemdir)');
         if ($account['currency'] !== 'TRY') throw new SalesException('Dövizli cariye TL tahsilat girilemez');
@@ -421,6 +438,7 @@ final class SalesService
             $isCheque = $data['method'] === 'cheque';
             $number = DocumentNumber::formatted('payment', 'THS', (int) substr($date, 0, 4));
             $id = Db::insert('payments', [
+                'client_uuid' => $data['client_uuid'] ?? null,
                 'number' => $number, 'account_id' => (int) $account['id'], 'direction' => 'in', 'method' => $data['method'],
                 'date' => $date, 'amount' => $amount, 'currency' => 'TRY',
                 'cheque_due_date' => $isCheque ? $data['cheque_due_date'] : null,

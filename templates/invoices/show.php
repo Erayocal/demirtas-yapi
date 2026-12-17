@@ -1,11 +1,15 @@
 <?php $isReturn = $invoice['direction'] === 'return';
-$title = ($isReturn ? 'Satış iadesi ' : 'Fatura ') . $invoice['number']; ?>
-<?php ob_start(); ?><?php if (!$isReturn): ?><a class="btn-ghost" href="<?= e(route('invoices.ubl', $invoice)) ?>">e-Fatura XML (UBL-TR 1.2)</a>
+$isPurchase = $invoice['direction'] === 'purchase';
+$title = ($isReturn ? 'Satış iadesi ' : ($isPurchase ? 'Alış faturası ' : 'Fatura ')) . $invoice['number']; ?>
+<?php ob_start(); ?><?php if (!$isReturn && !$isPurchase): ?><a class="btn-ghost" href="<?= e(route('invoices.ubl', $invoice)) ?>">e-Fatura XML (UBL-TR 1.2)</a>
     <?php if (can('invoices.create')): ?><a class="btn-ghost" href="<?= e(route('invoices.return', $invoice)) ?>">İade al</a><?php endif; ?><?php endif; ?><?php $actions = ob_get_clean(); ?>
-<?php if ($isReturn && $original): ?><div class="card card-b mb-4 text-sm bg-amber-50 border-amber-200">Bu belge <a class="font-medium hover:underline" href="<?= e(route('invoices.show', $original)) ?>"><?= e($original['number']) ?></a> faturasının iadesidir. Gerekçe: <?= e($invoice['return_reason']) ?>. Cari bu tutar kadar alacaklandı, mal stoka geri alındı.</div><?php endif; ?>
+<?php if ($isReturn && $original): ?><div class="card card-b mb-4 text-sm bg-amber-50 border-amber-200">Bu belge <a class="font-medium hover:underline" href="<?= e(route('invoices.show', $original)) ?>"><?= e($original['number']) ?></a> faturasının iadesidir. Gerekçe: <?= e($invoice['return_reason']) ?>. Cari bu tutar kadar alacaklandı, mal stoka geri alındı.
+    <?php if ($invoice['return_document_type'] === 'invoice'): ?><br>Belge: müşterinin iade faturası <b><?= e($invoice['return_document_no']) ?></b>.
+    <?php elseif ($invoice['return_document_type'] === 'expense_slip'): ?><br>Belge: gider pusulası <b><?= e($invoice['return_document_no']) ?></b> — <a class="font-medium text-brand-700 hover:underline" href="<?= e(route('invoices.slip', $invoice)) ?>">PDF indir (yazdırıp imzalatın)</a>.<?php endif; ?></div><?php endif; ?>
+<?php if ($isPurchase): ?><div class="card card-b mb-4 text-sm">Tedarikçinin fatura numarası: <b><?= e($invoice['supplier_document_no']) ?></b>. Tedarikçi bu tutar kadar alacaklandı.</div><?php endif; ?>
 <?php if ($returns): ?><div class="card card-b mb-4 text-sm">İadeler: <?php foreach ($returns as $i => $rt): ?><?= $i ? ', ' : '' ?><a class="font-medium hover:underline" href="<?= e(route('invoices.show', $rt)) ?>"><?= e($rt['number']) ?></a> (<?= e(Fmt::date($rt['issue_date'])) ?>, <?= e(Fmt::tl((int) $rt['grand_total'])) ?> ₺)<?php endforeach; ?></div><?php endif; ?>
 <div class="card card-b mb-6 grid md:grid-cols-4 gap-4 text-sm">
-    <div><div class="label">Alıcı</div><a class="font-medium hover:underline" href="<?= e(route('accounts.show', $account)) ?>"><?= e($account['name']) ?></a><div class="text-stone-500"><?= e($account['tax_id_type']) ?> <?= e($account['tax_id'] ?? '— (VKN yok!)') ?></div></div>
+    <div><div class="label"><?= $isPurchase ? 'Satıcı (tedarikçi)' : 'Alıcı' ?></div><a class="font-medium hover:underline" href="<?= e(route('accounts.show', $account)) ?>"><?= e($account['name']) ?></a><div class="text-stone-500"><?= e($account['tax_id_type']) ?> <?= e($account['tax_id'] ?? '— (VKN yok!)') ?></div></div>
     <div><div class="label">Tarih / vade</div><?= e(Fmt::date($invoice['issue_date'])) ?> / <?= e(Fmt::date($invoice['due_date'])) ?></div>
     <div><div class="label">ETTN</div><span class="font-mono text-xs"><?= e($invoice['uuid']) ?></span></div>
     <div><div class="label">Durum</div><?= $invoice['status'] === 'issued' ? 'Kesildi' : 'İptal' ?></div>
@@ -21,5 +25,5 @@ $title = ($isReturn ? 'Satış iadesi ' : 'Fatura ') . $invoice['number']; ?>
     <div class="flex justify-between"><span>Satır iskontoları</span><span class="tabular-nums">−<?= e(Fmt::tl((int) $invoice['line_discount_total'])) ?></span></div>
     <?php if ((int) $invoice['general_discount_total']): ?><div class="flex justify-between"><span>Genel iskonto</span><span class="tabular-nums">−<?= e(Fmt::tl((int) $invoice['general_discount_total'])) ?></span></div><?php endif; ?>
     <?php foreach (json_decode($invoice['vat_breakdown'], true) as $r => $v): ?><div class="flex justify-between text-stone-600"><span>KDV %<?= e($r) ?> (matrah <?= e(Fmt::tl($v['base'])) ?>)</span><span class="tabular-nums"><?= e(Fmt::tl($v['vat'])) ?></span></div><?php endforeach; ?>
-    <div class="flex justify-between font-semibold text-base border-t pt-2"><span><?= $isReturn ? 'İade tutarı (cariye alacak)' : 'Ödenecek tutar' ?></span><span class="tabular-nums"><?= e(Fmt::tl((int) $invoice['grand_total'])) ?> ₺</span></div>
+    <div class="flex justify-between font-semibold text-base border-t pt-2"><span><?= $isReturn ? 'İade tutarı (cariye alacak)' : ($isPurchase ? 'Tedarikçiye borcumuz' : 'Ödenecek tutar') ?></span><span class="tabular-nums"><?= e(Fmt::tl((int) $invoice['grand_total'])) ?> ₺</span></div>
 </div>

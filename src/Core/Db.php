@@ -26,7 +26,7 @@ final class Db
 
     /** created_at / updated_at sütunu olmayan tablolar */
     private const NO_TIMESTAMPS = ['order_lines', 'dispatch_lines', 'invoice_lines', 'product_units',
-        'sequences', 'import_row_results', 'audit_logs', 'rate_limits', 'api_tokens'];
+        'sequences', 'import_row_results', 'audit_logs', 'rate_limits', 'api_tokens', 'password_resets'];
 
     public static function connect(?string $user = null, ?string $pass = null): PDO
     {

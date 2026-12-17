@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, effectiveDiscountBp, parsePct, wholeUnitError, parseQty, qtyText, searchKey, tl, toBaseQty, totals, unitPrice, type Product } from '../money';
+import { allocate, effectiveDiscountBp, parsePct, parseTl, wholeUnitError, parseQty, qtyText, searchKey, tl, toBaseQty, totals, unitPrice, type Product } from '../money';
 
 const cimento: Product = { id: 1, code: 'CMN', name: 'Çimento 50 kg', category: 'Çimento', unit: 'TORBA', price: 300_00, vat: 20, stock: 0, units: [{ unit: 'KG', num: 1, den: 50 }] };
 const demir: Product = { id: 2, code: 'DMR', name: 'Demir', category: 'İnşaat Demiri', unit: 'KG', price: 30_00, vat: 20, stock: 0, units: [{ unit: 'TON', num: 1000, den: 1 }] };
@@ -60,5 +60,13 @@ describe('money (sunucudaki InvoiceCalculator ile aynı sonuçlar)', () => {
   it('liste fiyatına göre toplam indirim: %5 satır + %6 genel = %10,70', () => {
     const lines = [{ product: cimento, unit: 'TORBA', qty: 10_000, discountBp: 500 }];
     expect(effectiveDiscountBp(lines, totals(lines, { type: 'pct', value: 600 }))).toBe(1070);
+  });
+  it('tahsilat tutarı: binlik ayıracı ve 0 kabul edilmez', () => {
+    expect(parseTl('1250,50')).toBe(125050);
+    expect(parseTl('1250.5')).toBe(125050);
+    expect(parseTl('1.250,50')).toBeNull();
+    expect(parseTl('0')).toBeNull();
+    expect(parseTl('-5')).toBeNull();
+    expect(parseTl('12,345')).toBeNull();
   });
 });

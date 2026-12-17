@@ -199,6 +199,9 @@ CREATE TABLE IF NOT EXISTS `invoices` (
   `status` varchar(12) NOT NULL DEFAULT 'issued',
   `return_of_id` bigint(20) unsigned DEFAULT NULL,
   `return_reason` varchar(255) DEFAULT NULL,
+  `return_document_type` varchar(20) DEFAULT NULL,
+  `return_document_no` varchar(50) DEFAULT NULL,
+  `supplier_document_no` varchar(50) DEFAULT NULL,
   `user_id` bigint(20) unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -284,11 +287,13 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `cheque_number` varchar(255) DEFAULT NULL,
   `cheque_status` varchar(12) DEFAULT NULL,
   `description` varchar(255) DEFAULT NULL,
+  `client_uuid` char(36) DEFAULT NULL,
   `user_id` bigint(20) unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `payments_number_unique` (`number`),
+  UNIQUE KEY `payments_client_uuid_unique` (`client_uuid`),
   KEY `payments_account_id_foreign` (`account_id`),
   KEY `payments_user_id_foreign` (`user_id`),
   KEY `payments_cheque_due_date_index` (`cheque_due_date`),
@@ -373,6 +378,18 @@ CREATE TABLE IF NOT EXISTS `import_row_results` (
   KEY `import_row_results_import_run_id_foreign` (`import_run_id`),
   KEY `import_row_results_status_index` (`status`),
   CONSTRAINT `import_row_results_import_run_id_foreign` FOREIGN KEY (`import_run_id`) REFERENCES `import_runs` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `password_resets` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint(20) unsigned NOT NULL,
+  `token_hash` char(64) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `password_resets_token_hash_unique` (`token_hash`),
+  KEY `password_resets_user_id_index` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `audit_logs` (

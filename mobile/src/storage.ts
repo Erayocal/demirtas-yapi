@@ -1,11 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SyncData } from './api';
-import type { QueuedOrder, Store } from './queue';
+import type { QueuedOrder, QueuedPayment, Store } from './queue';
 
 // Müşteri/ürün listesi ve sipariş kuyruğu cihazda saklanır: uygulama kapanıp açılsa veya internet olmasa da kaybolmaz.
 export const queueStore: Store = {
   async load() { return JSON.parse((await AsyncStorage.getItem('order_queue')) ?? '[]') as QueuedOrder[]; },
   async save(q) { await AsyncStorage.setItem('order_queue', JSON.stringify(q)); },
+};
+
+export const paymentStore: Store<QueuedPayment> = {
+  async load() { return JSON.parse((await AsyncStorage.getItem('payment_queue')) ?? '[]') as QueuedPayment[]; },
+  async save(q) { await AsyncStorage.setItem('payment_queue', JSON.stringify(q)); },
 };
 
 export const cache = {

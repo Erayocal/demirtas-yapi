@@ -65,11 +65,15 @@ class RobustnessTest extends TestCase
         $ret = $s->returnInvoice($inv, [$il['id'] => 1], $merkez, $patron, 'Test iadesi');
         $cheque = $s->receivePayment($acc, ['method' => 'cheque', 'amount' => '100', 'date' => Db::today(),
             'cheque_due_date' => date('Y-m-d', strtotime(Db::today() . ' +20 days')), 'cheque_number' => 'T-1', 'cheque_bank' => 'Ziraat'], $patron);
+        $tl = $this->customer(['code' => '320.09.001', 'type' => 'supplier', 'name' => 'TL Tedarikçi']);
+        $purchase = (new \App\Services\PurchaseService())->createInvoice($tl, [['product_id' => (int) $prod['id'], 'unit' => $prod['unit'], 'qty' => '10', 'unit_price' => '200']],
+            'ALIS-1', Db::today(), $merkez, $patron);
+        (new \App\Services\PurchaseService())->pay($tl, '500', Db::today(), 'transfer', $patron);
         Db::insert('demo_requests', ['name' => '<script>alert(1)</script>', 'company' => 'Firma', 'phone' => '05321234567', 'city' => 'Sivas', 'kvkk_consent' => 1, 'ip' => '1.1.1.1']);
         $this->ids = [
             'account' => (int) $acc['id'], 'supplier' => (int) Db::value("SELECT id FROM accounts WHERE type = 'supplier' AND currency = 'EUR' LIMIT 1"),
             'product' => (int) $prod['id'], 'order' => (int) $open['id'], 'pending' => (int) $pending['id'], 'invoice' => (int) $inv['id'],
-            'return' => (int) $ret['id'], 'payment' => (int) $cheque['id'], 'user' => (int) $emre['id'], 'warehouse' => $merkez,
+            'return' => (int) $ret['id'], 'payment' => (int) $cheque['id'], 'tlsupplier' => (int) $tl['id'], 'purchase' => (int) $purchase['id'], 'user' => (int) $emre['id'], 'warehouse' => $merkez,
         ];
     }
 
@@ -84,7 +88,7 @@ class RobustnessTest extends TestCase
             '/siparisler/{id}' => 'order', '/siparisler/{id}/onay' => 'pending', '/siparisler/{id}/sevk' => 'order',
             '/siparisler/{id}/fatura' => 'order', '/siparisler/{id}/iptal' => 'order',
             '/faturalar/{id}' => 'invoice', '/faturalar/{id}/ubl.xml' => 'invoice', '/faturalar/{id}/iade' => 'invoice',
-            '/cekler/{id}' => 'payment', '/kullanicilar/{id}/duzenle' => 'user', '/kullanicilar/{id}' => 'user',
+            '/cekler/{id}' => 'payment', '/faturalar/{id}/gider-pusulasi.pdf' => 'return', '/cariler/{id}/odeme' => 'tlsupplier', '/kullanicilar/{id}/duzenle' => 'user', '/kullanicilar/{id}' => 'user',
         ];
         return isset($map[$path]) ? str_replace('{id}', (string) $this->ids[$map[$path]], $path) : $path;
     }
@@ -195,7 +199,7 @@ class RobustnessTest extends TestCase
         $orders = $this->rows('orders');
         foreach ($this->payloads() as $data) {
             Db::run('DELETE FROM rate_limits');
-            foreach ([['POST', '/api/mobile/orders'], ['POST', '/api/mobile/login'], ['GET', '/api/mobile/sync']] as [$m, $p]) {
+            foreach ([['POST', '/api/mobile/orders'], ['POST', '/api/mobile/payments'], ['POST', '/api/mobile/login'], ['GET', '/api/mobile/sync']] as [$m, $p]) {
                 try {
                     $status = $this->json($m, $p, $data, $p === '/api/mobile/login' ? null : $token)->status();
                 } catch (\Throwable $e) {
@@ -228,7 +232,7 @@ class RobustnessTest extends TestCase
         foreach (Db::all('SELECT i.id, i.grand_total, i.direction, (SELECT SUM(tax_base + vat) FROM invoice_lines l WHERE l.invoice_id = i.id) AS lines_total,
                 (SELECT COALESCE(SUM(debit - credit), 0) FROM account_transactions t WHERE t.document_type = \'invoice\' AND t.document_id = i.id) AS posted FROM invoices i') as $i) {
             $this->assertSame((int) $i['grand_total'], (int) $i['lines_total'], "Fatura #{$i['id']} satır toplamı");
-            $this->assertSame((int) $i['grand_total'] * ($i['direction'] === 'return' ? -1 : 1), (int) $i['posted'], "Fatura #{$i['id']} cari kaydı");
+            $this->assertSame((int) $i['grand_total'] * (in_array($i['direction'], ['return', 'purchase'], true) ? -1 : 1), (int) $i['posted'], "Fatura #{$i['id']} cari kaydı");
         }
         // Her iade satırı orijinal satırın kalanını aşmaz
         $this->assertSame(0, (int) Db::value('SELECT COUNT(*) FROM invoice_lines o WHERE (SELECT COALESCE(SUM(r.qty), 0) FROM invoice_lines r WHERE r.return_of_line_id = o.id) > o.qty'));

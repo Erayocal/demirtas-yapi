@@ -88,6 +88,22 @@ final class UserController
         return Response::redirect(route('home'))->with('ok', 'Parolanız değiştirildi.');
     }
 
+    public function backupPage(Request $r): Response
+    {
+        return View::page('users/backup', ['last' => Db::one("SELECT a.created_at, u.name FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id
+            WHERE a.event = 'backup_downloaded' ORDER BY a.id DESC LIMIT 1")]);
+    }
+
+    /** Tam veri yedeği (SQL, gzip). Yalnızca patron, parola teyidiyle; her indirme işlem kaydına yazılır. */
+    public function backup(Request $r): Response
+    {
+        $user = Db::find('users', (int) Auth::id());
+        if (!password_verify((string) $r->input('password', ''), $user['password'])) throw new ValidationException(['password' => 'Parola hatalı.']);
+        $sql = (new \App\Services\BackupService())->toString();
+        Audit::record('backup_downloaded', 'system', null, null, ['boyut_kb' => (int) round(strlen($sql) / 1024)]);
+        return Response::download((string) gzencode($sql, 6), 'demirtas-yedek-' . date('Y-m-d-Hi') . '.sql.gz', 'application/gzip');
+    }
+
     public static function assertStrong(string $pw): void
     {
         if (mb_strlen($pw) < 10 || !preg_match('/\pL/u', $pw) || !preg_match('/\d/', $pw)) {

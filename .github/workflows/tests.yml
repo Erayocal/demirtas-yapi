@@ -40,8 +40,14 @@ jobs:
           extensions: dom, curl, libxml, mbstring, zip, pdo, pdo_mysql, intl, gd
           coverage: none
 
-      - name: Composer (framework yok; yalnızca autoload + PhpSpreadsheet + Dompdf + PHPUnit)
+      - name: Composer (framework yok; yalnızca autoload + PhpSpreadsheet + Dompdf + PHPMailer + PHPUnit)
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Bağımlılık güvenlik taraması (bilinen açık varsa derleme düşer)
+        run: composer audit
+
+      - name: Sözdizimi kontrolü (src, şablonlar, testler)
+        run: find src templates tests bin -name '*.php' -o -name console | xargs -n1 php -l > /dev/null
 
       - name: PHPUnit (birim + uçtan uca; UBL XML GİB XSD doğrulaması dahil)
         env:
@@ -65,4 +71,5 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: npx tsc --noEmit
       - run: npx vitest run

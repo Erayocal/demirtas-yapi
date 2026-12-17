@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enqueue, flush, type QueuedOrder, type SendResult, type Store } from '../queue';
+import { enqueue, flush, type PaymentServer, type QueuedOrder, type QueuedPayment, type SendResult, type Store } from '../queue';
 
 const memStore = (): Store & { data: QueuedOrder[] } => {
   const s = { data: [] as QueuedOrder[], async load() { return JSON.parse(JSON.stringify(s.data)); }, async save(q: QueuedOrder[]) { s.data = JSON.parse(JSON.stringify(q)); } };
@@ -67,5 +67,30 @@ describe('çevrimdışı kuyruk', () => {
     const send = async (o: QueuedOrder): Promise<SendResult> => { calls++; await new Promise((r) => setTimeout(r, 20)); return okResp(o.client_uuid); };
     await Promise.all([flush(st, send), flush(st, send)]);
     expect(calls).toBe(1);
+  });
+  it('tahsilat kuyruğu ayrı çalışır; aynı tahsilat iki kez gitmez, cevap kaybolsa da tek kayıt', async () => {
+    const mem = <T,>() => { const st = { data: [] as T[], async load() { return JSON.parse(JSON.stringify(st.data)) as T[]; }, async save(q: T[]) { st.data = JSON.parse(JSON.stringify(q)); } }; return st; };
+    const orders = mem<QueuedOrder>();
+    const pays = mem<QueuedPayment>();
+    const pay: QueuedPayment = { client_uuid: 'p1', account_id: 1, account_name: 'X', method: 'cash', amount: '100', amount_kurus: 10000,
+      cheque_due_date: null, cheque_bank: null, cheque_number: null, note: null, created_offline_at: '2026-12-17T10:00:00Z', state: 'pending', attempts: 0 };
+    await enqueue(pays, pay);
+    await enqueue(pays, pay);
+    await enqueue(orders, order('o1'));
+    expect(pays.data).toHaveLength(1);
+    const server = new Set<string>();
+    let lose = true;
+    const send = async (p: QueuedPayment): Promise<SendResult<PaymentServer>> => {
+      server.add(p.client_uuid);                                 // sunucu aynı uuid'i bir kez kaydeder
+      if (lose) { lose = false; return { ok: false, retry: true, message: 'Zaman aşımı' }; }   // kayıt oldu ama cevap kayboldu
+      return { ok: true, duplicate: true, order: { number: 'THS-2026-000001', amount: 10000 } };
+    };
+    // İki kuyruk aynı anda boşaltılabilir (birbirini beklemez)
+    const [a, b] = await Promise.all([flush(pays, send), flush(orders, async (o) => okResp('SIP-' + o.client_uuid))]);
+    expect(a.pending).toBe(1);
+    expect(b.sent).toBe(1);
+    expect((await flush(pays, send)).sent).toBe(1);
+    expect(server.size).toBe(1);
+    expect(pays.data[0].server?.number).toBe('THS-2026-000001');
   });
 });

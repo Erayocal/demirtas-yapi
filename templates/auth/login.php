@@ -13,10 +13,13 @@
         <div class="text-lg font-bold">Demirtaş Yapı Market</div>
         <div class="text-sm text-stone-500">Ön muhasebe, stok ve saha satış</div>
     </div>
+    <?php if ($m = \App\Core\Session::flashed('ok')): ?><div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800"><?= e($m) ?></div><?php endif; ?>
+    <?php if ($m = \App\Core\Session::flashed('error')): ?><div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900"><?= e($m) ?></div><?php endif; ?>
     <?php if ($errors): ?><div class="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-800"><?= e(reset($errors)) ?></div><?php endif; ?>
     <div><label class="label" for="email">E-posta</label><input class="input" id="email" name="email" type="email" value="<?= e(old('email')) ?>" required autofocus autocomplete="username"></div>
     <div><label class="label" for="password">Parola</label><input class="input" id="password" name="password" type="password" required autocomplete="current-password"></div>
     <button class="btn-primary w-full justify-center">Giriş yap</button>
+    <div class="text-center"><a class="text-sm text-stone-500 hover:underline" href="/parolami-unuttum">Parolamı unuttum</a></div>
 </form>
 </body>
 </html>

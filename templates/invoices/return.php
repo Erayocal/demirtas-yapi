@@ -10,8 +10,13 @@
         <?php endforeach; ?></tbody></table>
     <div class="card-b grid md:grid-cols-3 gap-3 border-t border-stone-200">
         <div><label class="label">Malın gireceği depo</label><select name="warehouse_id" class="input"><?php foreach ($warehouses as $w): ?><option value="<?= e($w['id']) ?>"><?= e($w['name']) ?></option><?php endforeach; ?></select></div>
-        <div class="md:col-span-2"><label class="label">Gerekçe (zorunlu)</label><input name="reason" class="input" required minlength="3" maxlength="255" placeholder="ör. Hasarlı teslim, yanlış ürün"></div>
-        <div class="md:col-span-3 text-xs text-stone-500">Tutar orijinal satırdaki fiyat, iskontolar ve KDV'den oransal hesaplanır. Orijinal fatura değişmez; ayrı iade belgesi oluşur.</div>
+        <div><label class="label">İade belgesi</label><select name="document_type" class="input">
+            <option value="invoice" <?= ($account['tax_id_type'] ?? '') === 'VKN' ? 'selected' : '' ?>>Müşteri iade faturası kesti (vergi mükellefi)</option>
+            <option value="expense_slip" <?= ($account['tax_id_type'] ?? '') !== 'VKN' ? 'selected' : '' ?>>Gider pusulası düzenleyeceğiz (mükellef değil)</option></select></div>
+        <div><label class="label">Müşterinin iade fatura no</label><input name="document_no" class="input" maxlength="50" placeholder="Gider pusulasında boş bırakın"></div>
+        <div class="md:col-span-1"><label class="label">Gerekçe (zorunlu)</label><input name="reason" class="input" required minlength="3" maxlength="255" placeholder="ör. Hasarlı teslim, yanlış ürün"></div>
+        <div class="md:col-span-3 text-xs text-stone-500">Tutar orijinal satırdaki fiyat, iskontolar ve KDV'den oransal hesaplanır. Orijinal fatura değişmez; ayrı iade kaydı oluşur.
+            Vergi mükellefi müşteri iade faturasını kendisi düzenler, numarasını yazın. Mükellef olmayan kişiden iadede sistem gider pusulası (PDF) üretir; yazdırıp iade edene imzalatın.</div>
         <div><button class="btn-danger">İadeyi kaydet</button></div>
     </div>
 </form>
